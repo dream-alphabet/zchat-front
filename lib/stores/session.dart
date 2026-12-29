@@ -1,6 +1,7 @@
 import 'package:get/get.dart';
 import 'package:zchat/api/chat.dart';
 import 'package:zchat/model/chat.dart';
+import 'package:zchat/stores/message.dart';
 
 // 聊天会话store
 class ChatSessionStore extends GetxController {
@@ -75,17 +76,37 @@ class ChatSessionStore extends GetxController {
   // 获取会话列表
   Future<void> getSessionList() async {
     sessionList.value = await getChatSessionListApi();
+    if (Get.isRegistered<MessageController>()) {
+      Get.find<MessageController>().retainSessionUnreadCounts(
+        sessionList.map((session) => session.sessionId),
+      );
+    }
   }
 
-  // 新增会话
+  // 新增会话（按 sessionId 幂等：已存在则替换，避免重复行）
   void addSession(ChatSessionRes session) {
-    sessionList.add(session);
+    final index = sessionList.indexWhere((s) => s.sessionId == session.sessionId);
+    if (index != -1) {
+      sessionList[index] = session;
+    } else {
+      sessionList.add(session);
+    }
     _sort();
   }
 
-  // 删除指定会话
+  // 删除指定会话（同时清理该会话的未读计数，避免底部 tab 红点残留）
   void delSession(String contactId) {
+    final removedSessionIds = sessionList
+        .where((session) => session.contactId == contactId)
+        .map((session) => session.sessionId)
+        .toList();
     sessionList.removeWhere((session) => session.contactId == contactId);
+    if (removedSessionIds.isNotEmpty && Get.isRegistered<MessageController>()) {
+      final messageStore = Get.find<MessageController>();
+      for (final sessionId in removedSessionIds) {
+        messageStore.clearSessionUnreadCount(sessionId);
+      }
+    }
   }
 
   // 是否存在指定会话

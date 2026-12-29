@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:zchat/common/utils.dart';
+import 'package:zchat/common/voice_player.dart';
 import 'package:zchat/model/chat.dart';
+import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/pages/chat/widgets/chat_message.dart';
+import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/user.dart';
+import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/page_header.dart';
 
 // 聊天记录详情页(合并转发)
@@ -23,6 +29,28 @@ class _ChatRecordDetailPageState extends State<ChatRecordDetailPage> {
 
   // 列表滚动控制器
   final _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // 转发记录里的陌生人不在头像更新推送范围内，打开时主动刷新一次头像；
+    // 好友头像由推送/重连同步维护，不重复下载
+    final selfId = _userController.userInfo.value?.userId;
+    final contactStore = Get.isRegistered<UserContactController>()
+        ? Get.find<UserContactController>()
+        : null;
+    final senderIds = widget.messages
+        .map((m) => m.sendUserId)
+        .where((id) => id != null && id.isNotEmpty && id != selfId)
+        .cast<String>()
+        .toSet();
+    for (final id in senderIds) {
+      if (contactStore?.findUserContact(id, UserContactTypeEnum.user) != null) {
+        continue;
+      }
+      unawaited(AvatarGlobal.refresh(id));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +116,7 @@ class _ChatRecordDetailPageState extends State<ChatRecordDetailPage> {
 
   @override
   void dispose() {
+    unawaited(VoicePlayer.instance.stop());
     _scrollController.dispose();
     super.dispose();
   }

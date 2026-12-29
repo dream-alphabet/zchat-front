@@ -33,49 +33,72 @@ class _VerifyApplyPageState extends State<VerifyApplyPage> {
     super.initState();
     // 接收联系人申请id参数
     Future.microtask(() {
-      if (ModalRoute.of(context) != null) {
-        final params =
-            ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
-        _applyId = params['applyId'];
-        _contactType = params['contactType'] ?? UserContactTypeEnum.user;
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route != null) {
+        final params = route.settings.arguments as Map<String, dynamic>;
+        setState(() {
+          _applyId = params['applyId'];
+          _contactType = params['contactType'] ?? UserContactTypeEnum.user;
+        });
       }
     });
   }
 
+  bool _isSubmitting = false;
+
   // 同意申请
   void agreeApply() async {
-    // 备注
-    final handleRemark = _handleRemarkController.text.trim();
-    // 发送请求
-    await handleApplyApi(
-      HandleApplyReq(
-        applyId: _applyId,
-        status: ContactApplyStatusEnum.agree,
-        handleRemark: _isUserApply && handleRemark.isNotEmpty ? handleRemark : null,
-        handlePermission: _isUserApply
-            ? (_onlyChat
-                  ? ContactPermissionEnum.onlyChat
-                  : ContactPermissionEnum.allowMoments)
-            : null,
-      ),
-    );
-    ToastUtils.showGlobalToast(msg: '已同意');
-    Navigator.pop(context, ContactApplyStatusEnum.agree);
+    if (_isSubmitting) return;
+    _isSubmitting = true;
+    try {
+      // 备注
+      final handleRemark = _handleRemarkController.text.trim();
+      // 发送请求
+      await handleApplyApi(
+        HandleApplyReq(
+          applyId: _applyId,
+          status: ContactApplyStatusEnum.agree,
+          handleRemark: _isUserApply && handleRemark.isNotEmpty ? handleRemark : null,
+          handlePermission: _isUserApply
+              ? (_onlyChat
+                    ? ContactPermissionEnum.onlyChat
+                    : ContactPermissionEnum.allowMoments)
+              : null,
+        ),
+      );
+      ToastUtils.showGlobalToast(msg: '已同意');
+      if (!mounted) return;
+      Navigator.pop(context, ContactApplyStatusEnum.agree);
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSubmitting = false;
+    }
   }
 
   // 拒绝申请
   void rejectApply() async {
-    // 发送请求
-    await handleApplyApi(
-      HandleApplyReq(
-        applyId: _applyId,
-        status: ContactApplyStatusEnum.reject,
-        handleRemark: null,
-        handlePermission: null,
-      ),
-    );
-    ToastUtils.showGlobalToast(msg: '已拒绝');
-    Navigator.pop(context, ContactApplyStatusEnum.reject);
+    if (_isSubmitting) return;
+    _isSubmitting = true;
+    try {
+      // 发送请求
+      await handleApplyApi(
+        HandleApplyReq(
+          applyId: _applyId,
+          status: ContactApplyStatusEnum.reject,
+          handleRemark: null,
+          handlePermission: null,
+        ),
+      );
+      ToastUtils.showGlobalToast(msg: '已拒绝');
+      if (!mounted) return;
+      Navigator.pop(context, ContactApplyStatusEnum.reject);
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSubmitting = false;
+    }
   }
 
   // 备注输入框(仅好友申请)

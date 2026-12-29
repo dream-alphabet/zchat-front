@@ -1,5 +1,6 @@
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:zchat/model/chat.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/session.dart';
 
@@ -112,9 +113,24 @@ class MessageController extends GetxController {
     unreadCount[sessionId] = (unreadCount[sessionId] ?? 0) + count;
   }
 
+  // 设置指定会话未读消息数量（覆盖）
+  void setSessionUnreadCount(String sessionId, int count) {
+    unreadCount[sessionId] = count;
+  }
+
   // 清零指定会话未读消息数量
   void clearSessionUnreadCount(String sessionId) {
     unreadCount[sessionId] = 0;
+  }
+
+  // 会话列表刷新后清掉已不存在会话的未读，避免离线期间被删除/退出的会话红点永远残留
+  void retainSessionUnreadCounts(Iterable<String> sessionIds) {
+    final staleIds = staleUnreadSessionIds(unreadCount.keys, sessionIds);
+    if (staleIds.isEmpty) return;
+    for (final id in staleIds) {
+      unreadCount.remove(id);
+    }
+    chatUnreadTotal.value = _calcChatUnreadTotal();
   }
 
   // 新增指定消息类型未读数量
@@ -127,9 +143,22 @@ class MessageController extends GetxController {
     otherUnreadCount[unreadType] = (otherUnreadCount[unreadType] ?? 0) + count;
   }
 
+  // 设置指定消息类型未读数量（覆盖）
+  void setUnreadCount(String unreadType, int count) {
+    otherUnreadCount[unreadType] = count;
+  }
+
   // 清零指定消息类型未读数量
   void clearUnreadCount(String unreadType) {
     otherUnreadCount[unreadType] = 0;
+  }
+
+  // 退出登录/切换账号时清空本地未读缓存，避免下一个账号看到上一个账号的红点
+  void resetForLogout() {
+    unreadCount.clear();
+    otherUnreadCount.clear();
+    _storage.remove('unreadCount');
+    _storage.remove('otherUnreadCount');
   }
 }
 

@@ -29,14 +29,24 @@ class _PersonDescPageState extends State<PersonDescPage> {
     _descController.text = _userController.userInfo.value?.personDesc ?? '';
   }
 
+  bool _isSaving = false;
+
   // 保存个性签名(空文本则清空签名)
   Future<void> _save() async {
-    final desc = _descController.text.trim();
-    final user = await updateUserInfoApi(UpdateUserInfoReq(personDesc: desc));
-    _userController.userInfo.value = user;
-    ToastUtils.showGlobalToast(msg: '已保存');
-    if (!mounted) return;
-    Navigator.pop(context);
+    if (_isSaving) return;
+    _isSaving = true;
+    try {
+      final desc = _descController.text.trim();
+      final user = await updateUserInfoApi(UpdateUserInfoReq(personDesc: desc));
+      _userController.userInfo.value = user;
+      ToastUtils.showGlobalToast(msg: '已保存');
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
+    }
   }
 
   @override

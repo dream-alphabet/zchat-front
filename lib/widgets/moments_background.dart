@@ -1,6 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:zchat/common/constants.dart';
+import 'package:zchat/stores/token.dart';
+
+// 朋友圈背景版本号全局缓存：页面关闭或离线期间更新后，重新进入仍能刷新缓存
+class MomentsBackgroundVersion {
+  static final Map<String, ValueNotifier<int>> _versionNotifiers = {};
+
+  static ValueNotifier<int> getNotifier(String userId) {
+    return _versionNotifiers.putIfAbsent(
+      userId,
+      () => ValueNotifier<int>(0),
+    );
+  }
+
+  static void refresh(String userId) {
+    getNotifier(userId).value++;
+  }
+
+  // 退出登录时清理，避免版本监听表随历史用户持续增长
+  static void clear() {
+    _versionNotifiers.clear();
+  }
+}
 
 // 朋友圈背景组件（未上传时显示默认深色背景+提示文案）
 class MomentsBackground extends StatefulWidget {
@@ -32,8 +54,9 @@ class _MomentsBackgroundState extends State<MomentsBackground> {
   bool _loaded = false;
 
   // 背景图片地址（带版本参数，避免修改后缓存不刷新）
-  String get url =>
-      '${GlobalConstants.momentsBackgroundUrl}/${widget.userId}.jpg?v=${widget.version}';
+  String get url => tokenManager.withToken(
+    '${GlobalConstants.momentsBackgroundUrl}/${widget.userId}.jpg?v=${widget.version}',
+  );
 
   // 通知父组件加载状态（延迟到帧结束，避免build期间setState）
   void _notifyState(bool loaded) {
@@ -82,9 +105,10 @@ class _MomentsBackgroundState extends State<MomentsBackground> {
             url,
             fit: BoxFit.cover,
             // 按屏幕宽度限制解码尺寸, 避免背景图全分辨率解码
-            cacheWidth: (MediaQuery.sizeOf(context).width *
-                    MediaQuery.devicePixelRatioOf(context))
-                .round(),
+            cacheWidth:
+                (MediaQuery.sizeOf(context).width *
+                        MediaQuery.devicePixelRatioOf(context))
+                    .round(),
             frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
               final success = wasSynchronouslyLoaded || frame != null;
               if (success != _loaded) {

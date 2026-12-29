@@ -34,7 +34,7 @@ Future<List<UserContactRes>> searchGroupMemberApi(
 
 // 解散群聊
 Future<void> dissolveGroupApi(String groupId) async {
-  await request.get(Api.dissolveGroup + groupId);
+  await request.post(Api.dissolveGroup + groupId);
 }
 
 // 更新群聊信息

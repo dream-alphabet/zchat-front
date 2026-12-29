@@ -92,13 +92,13 @@ class GetGroupSettingsRes {
 
 // 更新群聊信息请求参数
 class UpdateGroupReq {
-  String groupName;
-  String groupNotice;
+  String? groupName;
+  String? groupNotice;
 
-  UpdateGroupReq({required this.groupName, required this.groupNotice});
+  UpdateGroupReq({this.groupName, this.groupNotice});
 
   Map<String, dynamic> toJson() => {
-    'groupName': groupName,
-    'groupNotice': groupNotice,
+    if (groupName != null) 'groupName': groupName,
+    if (groupNotice != null) 'groupNotice': groupNotice,
   };
 }

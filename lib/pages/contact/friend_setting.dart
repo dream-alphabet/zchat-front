@@ -45,8 +45,12 @@ class _FriendSettingPageState extends State<FriendSettingPage> {
     });
   }
 
+  bool _isIniting = false;
+
   // 初始化免打扰状态
   Future<void> _initDisturb() async {
+    if (_isIniting) return;
+    _isIniting = true;
     // 优先从联系人store获取
     final contact = _userContactController.getUserContact(_contactId);
     if (contact != null) {
@@ -55,32 +59,50 @@ class _FriendSettingPageState extends State<FriendSettingPage> {
       return;
     }
     // 联系人store没有，从接口获取
-    final contactInfo = await getContactInfoApi(_contactId);
-    if (contactInfo?.disturb != null) {
-      _disturb = contactInfo!.disturb == DisturbStatusEnum.open;
-      setState(() {});
+    try {
+      final contactInfo = await getContactInfoApi(_contactId);
+      if (!mounted) return;
+      if (contactInfo?.disturb != null) {
+        _disturb = contactInfo!.disturb == DisturbStatusEnum.open;
+        setState(() {});
+      }
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isIniting = false;
     }
   }
 
-  // 切换消息免打扰
+  // 切换消息免打扰（请求成功后再更新界面和本地 store）
+  bool _isSaving = false;
+
   void _toggleDisturb(bool value) async {
-    setState(() => _disturb = value);
-    await updateContactSettingApi(
-      UpdateContactSettingReq(
-        contactId: _contactId,
+    if (_isSaving) return;
+    _isSaving = true;
+    try {
+      await updateContactSettingApi(
+        UpdateContactSettingReq(
+          contactId: _contactId,
+          disturb: value ? DisturbStatusEnum.open : DisturbStatusEnum.close,
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _disturb = value);
+      // 更新本地store
+      _userContactController.updateContact(
+        _contactId,
         disturb: value ? DisturbStatusEnum.open : DisturbStatusEnum.close,
-      ),
-    );
-    // 更新本地store
-    _userContactController.updateContact(
-      _contactId,
-      disturb: value ? DisturbStatusEnum.open : DisturbStatusEnum.close,
-    );
-    // 同步会话列表的免打扰状态(用于红点角标)
-    _sessionStore.updateDisturb(
-      _contactId,
-      value ? DisturbStatusEnum.open : DisturbStatusEnum.close,
-    );
+      );
+      // 同步会话列表的免打扰状态(用于红点角标)
+      _sessionStore.updateDisturb(
+        _contactId,
+        value ? DisturbStatusEnum.open : DisturbStatusEnum.close,
+      );
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
+    }
   }
 
   // 构建cell行

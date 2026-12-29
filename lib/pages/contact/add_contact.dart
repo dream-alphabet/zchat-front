@@ -40,46 +40,60 @@ class _AddContactPageState extends State<AddContactPage> {
     super.initState();
     // 接收联系人id参数
     Future.microtask(() {
-      if (ModalRoute.of(context) != null) {
-        final params =
-            ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
-        _contactId = params['contactId'];
-        _contactType = params['contactType'] ?? UserContactTypeEnum.user;
+      if (!mounted) return;
+      final route = ModalRoute.of(context);
+      if (route != null) {
+        final params = route.settings.arguments as Map<String, dynamic>;
+        setState(() {
+          _contactId = params['contactId'];
+          _contactType = params['contactType'] ?? UserContactTypeEnum.user;
+        });
       }
     });
     // 设置默认文本
-    _applyInfoController.text = '我是${_userController.userInfo.value!.nickname}';
+    _applyInfoController.text = '我是${_userController.userInfo.value?.nickname ?? ''}';
   }
+
+  bool _isSubmitting = false;
 
   // 发送添加朋友申请
   void _send() async {
+    if (_isSubmitting) return;
     // 打招呼内容
     final applyInfo = _applyInfoController.text;
     if (applyInfo.isEmpty) {
       ToastUtils.showGlobalToast(msg: '打招呼内容不能为空');
       return;
     }
-    // 备注
-    final applyRemark = _applyRemarkController.text.trim();
-    // 请求接口，返回联系人加入类型
-    int joinType = await sendContactApplyApi(
-      SendApplyReq(
-        contactId: _contactId,
-        applyInfo: applyInfo,
-        applyRemark: _isUserApply && applyRemark.isNotEmpty ? applyRemark : null,
-        applyPermission: _isUserApply
-            ? (_onlyChat
-                  ? ContactPermissionEnum.onlyChat
-                  : ContactPermissionEnum.allowMoments)
-            : null,
-      ),
-    );
-    if (joinType == JoinTypeEnum.directAdd) {
-      ToastUtils.showGlobalToast(msg: '添加成功');
-    } else {
-      ToastUtils.showGlobalToast(msg: '发送成功');
+    _isSubmitting = true;
+    try {
+      // 备注
+      final applyRemark = _applyRemarkController.text.trim();
+      // 请求接口，返回联系人加入类型
+      int joinType = await sendContactApplyApi(
+        SendApplyReq(
+          contactId: _contactId,
+          applyInfo: applyInfo,
+          applyRemark: _isUserApply && applyRemark.isNotEmpty ? applyRemark : null,
+          applyPermission: _isUserApply
+              ? (_onlyChat
+                    ? ContactPermissionEnum.onlyChat
+                    : ContactPermissionEnum.allowMoments)
+              : null,
+        ),
+      );
+      if (joinType == JoinTypeEnum.directAdd) {
+        ToastUtils.showGlobalToast(msg: '添加成功');
+      } else {
+        ToastUtils.showGlobalToast(msg: '发送成功');
+      }
+      if (!mounted) return;
+      Navigator.pop(context, joinType);
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSubmitting = false;
     }
-    Navigator.pop(context, joinType);
   }
 
   // 打招呼内容

@@ -141,22 +141,17 @@ class _ContactPageState extends State<ContactPage> with AutomaticKeepAliveClient
     );
   }
 
-  // 联系人列表
-  Widget _buildContactList() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: List.generate(
-        _userContactController.userList.length,
-        (index) => _buildListItem(
-          ListItemData(
-            userId: _userContactController.userList[index].contactId,
-            isFunction: false,
-            rightName: _userContactController.userList[index].contactName,
-            path: RoutePath.contactInfo,
-          ),
-          index < _userContactController.userList.length - 1,
-        ),
+  // 联系人行（按 index 懒构建）
+  Widget _buildContactItem(int index) {
+    final contact = _userContactController.userList[index];
+    return _buildListItem(
+      ListItemData(
+        userId: contact.contactId,
+        isFunction: false,
+        rightName: contact.contactName,
+        path: RoutePath.contactInfo,
       ),
+      index < _userContactController.userList.length - 1,
     );
   }
 
@@ -165,30 +160,43 @@ class _ContactPageState extends State<ContactPage> with AutomaticKeepAliveClient
     super.build(context);
     return Scaffold(
       backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-      body: ListView(
-        children: [
-          Obx(() => PageHeader(title: '通讯录', showLeftAvatar: true, userId: _userController.userInfo.value?.userId)),
-          _buildFunctionList(),
-          Padding(
-            padding: EdgeInsetsGeometry.symmetric(
-              horizontal: 15.w,
-              vertical: 10.w,
-            ),
-            child: Text(
-              '联系人',
-              style: TextStyle(
-                color: const Color.fromRGBO(97, 97, 97, 1),
-                fontSize: 14.sp,
-              ),
-            ),
-          ),
-          Obx(() {
-            return _userContactController.userList.isEmpty
-                ? ChatBlank(msg: '快去寻找好友吧!')
-                : _buildContactList();
-          }),
-        ],
-      ),
+      body: Obx(() {
+        final contacts = _userContactController.userList;
+        // 0: 头部 1: 功能列表 2: "联系人"标题 3+: 联系人（空时第 3 项为空态）
+        final itemCount = contacts.isEmpty ? 4 : 3 + contacts.length;
+        return ListView.builder(
+          itemCount: itemCount,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return PageHeader(
+                title: '通讯录',
+                showLeftAvatar: true,
+                userId: _userController.userInfo.value?.userId,
+              );
+            }
+            if (index == 1) return _buildFunctionList();
+            if (index == 2) {
+              return Padding(
+                padding: EdgeInsetsGeometry.symmetric(
+                  horizontal: 15.w,
+                  vertical: 10.w,
+                ),
+                child: Text(
+                  '联系人',
+                  style: TextStyle(
+                    color: const Color.fromRGBO(97, 97, 97, 1),
+                    fontSize: 14.sp,
+                  ),
+                ),
+              );
+            }
+            if (contacts.isEmpty) {
+              return ChatBlank(msg: '快去寻找好友吧!');
+            }
+            return _buildContactItem(index - 3);
+          },
+        );
+      }),
     );
   }
 }

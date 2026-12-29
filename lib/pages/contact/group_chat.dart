@@ -82,20 +82,6 @@ class _GroupChatPageState extends State<GroupChatPage> {
     );
   }
 
-  // 群聊列表
-  Widget _buildGroupList() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: List.generate(
-        _userContactController.groupList.length,
-        (index) => _buildListItem(
-          _userContactController.groupList[index],
-          index < _userContactController.groupList.length - 1,
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -117,19 +103,28 @@ class _GroupChatPageState extends State<GroupChatPage> {
         ),
       ),
       backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-      body: ListView(
-        children: [
-          const PageHeader(title: '群聊', showLeftBackIcon: true),
-          Obx(() {
-            return _userContactController.groupList.isEmpty
-                ? Padding(
-                    padding: EdgeInsetsGeometry.only(top: 30.w),
-                    child: ChatBlank(msg: '还没有群聊，快去找朋友创建吧!'),
-                  )
-                : _buildGroupList();
-          }),
-        ],
-      ),
+      body: Obx(() {
+        final groups = _userContactController.groupList;
+        return ListView.builder(
+          itemCount: 1 + (groups.isEmpty ? 1 : groups.length),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return const PageHeader(title: '群聊', showLeftBackIcon: true);
+            }
+            if (groups.isEmpty) {
+              return Padding(
+                padding: EdgeInsetsGeometry.only(top: 30.w),
+                child: ChatBlank(msg: '还没有群聊，快去找朋友创建吧!'),
+              );
+            }
+            final groupIndex = index - 1;
+            return _buildListItem(
+              groups[groupIndex],
+              groupIndex < groups.length - 1,
+            );
+          },
+        );
+      }),
     );
   }
 }

@@ -47,8 +47,13 @@ class MessageUtils {
     );
     // 将entry插入悬浮层
     overlay.insert(_currentEntry!);
-    // 指定时间后隐藏
-    Future.delayed(duration, hide);
+    // 指定时间后隐藏（只隐藏自己这条，避免旧定时器把新消息提前隐藏）
+    final entry = _currentEntry;
+    Future.delayed(duration, () {
+      if (_currentEntry == entry) {
+        hide();
+      }
+    });
   }
 
   // 隐藏全局消息

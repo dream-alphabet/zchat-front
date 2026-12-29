@@ -11,11 +11,14 @@ import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/server_msg.dart';
 import 'package:zchat/model/enums/chat.dart';
 import 'package:zchat/model/enums/contact.dart';
+import 'package:zchat/routes/index.dart';
 import 'package:zchat/stores/message.dart';
 import 'package:zchat/stores/session.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/token.dart';
 import 'package:zchat/stores/user.dart';
+import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/widgets/moments_background.dart';
 
 /// WebSocket状态
 enum SocketStatus {
@@ -41,6 +44,7 @@ class WebSocketUtility {
   }
 
   WebSocketChannel? _webSocket; // WebSocket
+  StreamSubscription<dynamic>? _subscription; // 当前连接的消息订阅
   SocketStatus _socketStatus = SocketStatus.socketStatusClosed;
   Timer? _heartBeat; // 心跳定时器
   final int _heartInterval = 5 * 1000; // 心跳间隔
@@ -79,11 +83,17 @@ class WebSocketUtility {
     final url = '$websocketUrl?token=$token';
 
     try {
-      _webSocket = WebSocketChannel.connect(Uri.parse(url));
+      final socket = WebSocketChannel.connect(Uri.parse(url));
+      _webSocket = socket;
 
       // 监听连接就绪
-      _webSocket!.ready
+      socket.ready
           .then((_) {
+            // 旧连接/已关闭连接的 ready 回调不再处理
+            if (_webSocket != socket) {
+              socket.sink.close();
+              return;
+            }
             _socketStatus = SocketStatus.socketStatusConnected;
             _reconnectTimes = 0; // 重置重连计数
 
@@ -98,18 +108,29 @@ class WebSocketUtility {
             initHeartBeat();
 
             // 监听消息（放到这里确保连接成功后才开始监听）
-            _webSocket!.stream.listen(
+            _subscription = socket.stream.listen(
               (data) {
-                _onMessage?.call(data);
+                if (_webSocket == socket) {
+                  _onMessage?.call(data);
+                }
               },
               onError: (error) {
-                webSocketOnError(error);
+                if (_webSocket == socket) {
+                  webSocketOnError(error);
+                }
               },
-              onDone: webSocketOnDone,
+              onDone: () {
+                // 只有当前连接关闭才触发重连，避免旧连接误伤新连接
+                if (_webSocket == socket) {
+                  webSocketOnDone();
+                }
+              },
             );
           })
           .catchError((error) {
-            webSocketOnError(error);
+            if (_webSocket == socket) {
+              webSocketOnError(error);
+            }
           });
     } catch (e) {
       webSocketOnError(e);
@@ -120,8 +141,23 @@ class WebSocketUtility {
   void webSocketOnDone() {
     // 只有当前是连接状态才标记为关闭并重连（避免重复重连）
     if (_socketStatus == SocketStatus.socketStatusConnected) {
+      final closeCode = _webSocket?.closeCode;
       _socketStatus = SocketStatus.socketStatusClosed;
       destroyHeartBeat(); // 连接关闭时销毁心跳
+      // 4001 表示登录态被服务端撤销（别处登录/退出/token失效），停止重连并回登录页
+      if (closeCode == 4001) {
+        final hadToken = tokenManager.getToken().isNotEmpty;
+        clearLocalSession();
+        // 主动退出流程已清理 token 并负责跳转时，这里不重复 push 登录页
+        if (!hadToken) {
+          return;
+        }
+        final navigator = globalNavigatorKey.currentState;
+        if (navigator != null) {
+          navigator.pushNamedAndRemoveUntil(RoutePath.login, (_) => false);
+        }
+        return;
+      }
       reconnect();
     }
   }
@@ -172,6 +208,10 @@ class WebSocketUtility {
     // 取消重连
     _reconnectTimer?.cancel();
     _reconnectTimer = null;
+
+    // 取消旧连接的消息监听，防止旧连接 onDone 干扰新连接
+    _subscription?.cancel();
+    _subscription = null;
 
     // 关闭连接
     _webSocket?.sink.close();
@@ -288,6 +328,14 @@ void _handleChatMsg(dynamic msg) {
     // 更新会话的lastMessage和lastReceiveTime
     sessionStore.updateLastMessage(sessionId, messageContent, message.sendTime);
   }
+  // 通话页还没打开时先缓存对端发来的 RTC 信令（offer/candidate），等页面订阅后回放
+  if (message.messageType == MessageTypeEnum.rtcSignal.type &&
+      !_rtcListenerActive) {
+    _pendingRtcSignals.add(message);
+    if (_pendingRtcSignals.length > 100) {
+      _pendingRtcSignals.removeAt(0);
+    }
+  }
   // 通知对应的页面(可能是聊天页面或者语音/视频通话页面)
   eventBus.fire(ServerMsgEvent(type: ServerMsgType.chat, msg: message));
   // 如果是视频通话，跳转到视频通话页面
@@ -356,7 +404,8 @@ void _handleAddContact(dynamic msg) {
   final contactStore = Get.find<UserContactController>();
   // 会话store
   final sessionStore = Get.find<ChatSessionStore>();
-  // 新增联系人
+  _rosterEpoch++;
+  // 新增联系人（store 内按 id 幂等）
   contactStore.addContact(message.contactType, message.contact);
   // 新增会话
   sessionStore.addSession(message.session);
@@ -369,12 +418,11 @@ void _handleUnreadCount(List<dynamic> msg) {
   for (final item in msg) {
     final sessionId = item['sessionId'];
     final unreadCount = item['unreadCount'];
-    // 新增其他类型未读数量
+    // 服务端下发的是当前未读总数，覆盖本地值（重连重复下发不能累加）
     if ([UnreadType.contactApply, UnreadType.share].contains(sessionId)) {
-      messageStore.addUnreadCountByStep(sessionId, unreadCount);
+      messageStore.setUnreadCount(sessionId, unreadCount);
     } else {
-      // 聊天消息未读数量
-      messageStore.addSessionUnreadCountByStep(sessionId, unreadCount);
+      messageStore.setSessionUnreadCount(sessionId, unreadCount);
     }
   }
 }
@@ -468,10 +516,11 @@ void _handleUpdateGroup(dynamic msg) {
   final sessionStore = Get.find<ChatSessionStore>();
   final groupId = msg['groupId'];
   final sessionId = msg['sessionId'];
-  final groupName = msg['groupName'] as String;
-  final messageList = (msg['messageList'] as List)
-      .map((msg) => ChatMessageRes.fromJson(msg))
-      .toList();
+  final groupName = (msg['groupName'] as String?) ?? '';
+  final messageList =
+      ((msg['messageList'] as List?) ?? const [])
+          .map((msg) => ChatMessageRes.fromJson(msg))
+          .toList();
   // 更新了群名称
   if (groupName.isNotEmpty) {
     contactStore.updateGroupName(groupId, groupName);
@@ -488,8 +537,135 @@ void _handleUpdateGroup(dynamic msg) {
   }
 }
 
+// 处理头像或朋友圈背景更新
+void _handleProfileUpdate(dynamic msg) {
+  final userId = msg['userId'] as String?;
+  if (userId == null || userId.isEmpty) {
+    return;
+  }
+  AvatarGlobal.refresh(userId);
+  MomentsBackgroundVersion.refresh(userId);
+  eventBus.fire(
+    ServerMsgEvent(type: ServerMsgType.profileUpdate, msg: userId),
+  );
+}
+
+// 通话页尚未订阅时的 RTC 信令缓存
+bool _rtcListenerActive = false;
+final List<ChatMessageRes> _pendingRtcSignals = [];
+
+// 通话页订阅/退订信令时调用；退订时清空缓存避免残留信令影响下一次通话
+void setRtcListenerActive(bool active) {
+  _rtcListenerActive = active;
+  if (!active) {
+    _pendingRtcSignals.clear();
+  }
+}
+
+List<ChatMessageRes> takePendingRtcSignals() {
+  final pending = List<ChatMessageRes>.of(_pendingRtcSignals);
+  _pendingRtcSignals.clear();
+  return pending;
+}
+
+// 最近一次按用户刷新头像/背景版本的时间，短暂重连不重复清空全部图片缓存
+final Map<String, int> _lastProfileRefreshAt = {};
+const int _profileRefreshIntervalMs = 30 * 1000;
+
+// 重连后刷新已加载联系人的头像/背景缓存，补偿离线期间错过的 profileUpdate 推送
+void _refreshKnownProfiles() {
+  final ids = <String>{};
+  if (Get.isRegistered<UserController>()) {
+    final userId = Get.find<UserController>().userInfo.value?.userId;
+    if (userId != null && userId.isNotEmpty) {
+      ids.add(userId);
+    }
+  }
+  if (Get.isRegistered<UserContactController>()) {
+    final store = Get.find<UserContactController>();
+    for (final contact in store.userList) {
+      ids.add(contact.contactId);
+    }
+    for (final group in store.groupList) {
+      ids.add(group.contactId);
+    }
+  }
+  final now = DateTime.now().millisecondsSinceEpoch;
+  for (final id in ids) {
+    final last = _lastProfileRefreshAt[id];
+    if (last != null && now - last < _profileRefreshIntervalMs) {
+      continue;
+    }
+    _lastProfileRefreshAt[id] = now;
+    AvatarGlobal.refresh(id);
+    MomentsBackgroundVersion.refresh(id);
+  }
+}
+
+// 应用数据同步：首载与 WS 重连共用，并发调用合并为一次
+Future<void>? _appDataSyncFuture;
+// 本次登录是否已处理首次 WS 连接（首次列表由 MainPage 加载，避免重复请求）
+bool _firstOpenHandled = false;
+// 联系人/会话成员变更计数：推送到达时递增，用于发现拉取列表期间发生的并发变更
+int _rosterEpoch = 0;
+// 最近一次 syncAppData 是否全部请求成功（失败时首次 WS 连接要补拉一次列表）
+bool _lastSyncOk = false;
+
+Future<void> syncAppData() {
+  return _appDataSyncFuture ??= _doSyncAppData().whenComplete(() {
+    _appDataSyncFuture = null;
+  });
+}
+
+// 同步用户信息、联系人、群、会话，补偿离线期间错过的 ADD_CONTACT/DELETE_CONTACT 等推送
+Future<void> _doSyncAppData() async {
+  var ok = true;
+  if (Get.isRegistered<UserController>()) {
+    await Get.find<UserController>().getUserInfo().catchError((_) {
+      ok = false;
+    });
+  }
+  // 拉取联系人/群/会话期间若有推送改动了名单，整表响应可能是旧数据，重拉一次避免覆盖掉新变更
+  for (var attempt = 0; attempt < 3; attempt++) {
+    final epoch = _rosterEpoch;
+    if (Get.isRegistered<UserContactController>()) {
+      final store = Get.find<UserContactController>();
+      await store.getUserContactList().catchError((_) {
+        ok = false;
+      });
+      await store.getGroupList().catchError((_) {
+        ok = false;
+      });
+    }
+    if (Get.isRegistered<ChatSessionStore>()) {
+      await Get.find<ChatSessionStore>().getSessionList().catchError((_) {
+        ok = false;
+      });
+    }
+    if (epoch == _rosterEpoch) {
+      break;
+    }
+  }
+  _lastSyncOk = ok;
+}
+
+// 处理删除联系人/退出群聊
+void _handleDeleteContact(dynamic msg) {
+  final contactId = msg['contactId'] as String?;
+  final contactType = msg['contactType'] as int?;
+  if (contactId == null || contactType == null) {
+    return;
+  }
+  final contactStore = Get.find<UserContactController>();
+  final sessionStore = Get.find<ChatSessionStore>();
+  _rosterEpoch++;
+  contactStore.del(contactId, contactType);
+  sessionStore.delSession(contactId);
+  eventBus.fire(ServerMsgEvent(type: ServerMsgType.deleteContact, msg: msg));
+}
+
 // 处理服务器推送的消息
-void _handleServerMsg(dynamic msg) {
+void handleServerMsg(dynamic msg) {
   final serverMsg = ServerMsgEvent.fromJson(jsonDecode(msg));
   print('服务器推送的消息: $serverMsg');
   // 聊天消息
@@ -513,11 +689,17 @@ void _handleServerMsg(dynamic msg) {
   } else if (serverMsg.type == ServerMsgType.updateGroup) {
     // 更新群聊信息
     _handleUpdateGroup(serverMsg.msg);
+  } else if (serverMsg.type == ServerMsgType.deleteContact) {
+    // 删除联系人/退出群聊
+    _handleDeleteContact(serverMsg.msg);
   } else if (serverMsg.type == ServerMsgType.aiTyping) {
     // 机器人输入中状态
     eventBus.fire(
       ServerMsgEvent(type: ServerMsgType.aiTyping, msg: serverMsg.msg),
     );
+  } else if (serverMsg.type == ServerMsgType.profileUpdate) {
+    // 头像或朋友圈背景更新
+    _handleProfileUpdate(serverMsg.msg);
   }
 }
 
@@ -574,8 +756,31 @@ void initWebSocket() {
   _utility.initWebSocket(
     onOpen: () {
       print('$websocketUrl连接成功...');
+      if (_firstOpenHandled) {
+        // 重连：先同步列表，再按最新列表刷新头像/背景版本
+        unawaited(syncAppData().whenComplete(_refreshKnownProfiles));
+        return;
+      }
+      _firstOpenHandled = true;
+      // 首次连接：首载已成功则直接刷新头像/背景；首载失败或未执行则补拉一次列表
+      final initialSync = _appDataSyncFuture;
+      if (initialSync != null) {
+        unawaited(
+          initialSync.whenComplete(() {
+            if (_lastSyncOk) {
+              _refreshKnownProfiles();
+            } else {
+              unawaited(syncAppData().whenComplete(_refreshKnownProfiles));
+            }
+          }),
+        );
+      } else if (_lastSyncOk) {
+        _refreshKnownProfiles();
+      } else {
+        unawaited(syncAppData().whenComplete(_refreshKnownProfiles));
+      }
     },
-    onMessage: _handleServerMsg,
+    onMessage: handleServerMsg,
     onError: (e) {
       print('WebSocket错误: $e');
     },
@@ -597,5 +802,31 @@ void setActiveSession(String sessionId) {
 
 // 删除活跃会话
 void removeActiveSession() {
+  activeSessionId = '';
+}
+
+// 退出登录/token 失效时清理本地登录态和内存 store（两端共用）
+void clearLocalSession() {
+  tokenManager.removeToken();
+  closeWebSocket();
+  if (Get.isRegistered<MessageController>()) {
+    Get.find<MessageController>().resetForLogout();
+  }
+  if (Get.isRegistered<ChatSessionStore>()) {
+    Get.find<ChatSessionStore>().sessionList.clear();
+  }
+  if (Get.isRegistered<UserContactController>()) {
+    final contactStore = Get.find<UserContactController>();
+    contactStore.userList.clear();
+    contactStore.groupList.clear();
+  }
+  if (Get.isRegistered<UserController>()) {
+    Get.find<UserController>().userInfo.value = null;
+  }
+  AvatarGlobal.clear();
+  MomentsBackgroundVersion.clear();
+  _lastProfileRefreshAt.clear();
+  _firstOpenHandled = false;
+  _lastSyncOk = false;
   activeSessionId = '';
 }

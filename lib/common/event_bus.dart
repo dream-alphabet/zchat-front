@@ -37,8 +37,12 @@ class ServerMsgType {
   static const dissolveGroup = 'dissolveGroup';
   // 更新群聊信息
   static const updateGroup = 'updateGroup';
+  // 删除联系人/退出群聊
+  static const deleteContact = 'deleteContact';
   // 机器人输入中
   static const aiTyping = 'aiTyping';
+  // 头像或朋友圈背景更新
+  static const profileUpdate = 'profileUpdate';
 }
 
 // 全局事件总线

@@ -39,9 +39,10 @@ Future<PageRes> getTimelineApi({required int page, int pageSize = 10}) async {
   );
 }
 
-// 点赞/取消点赞
-Future<void> toggleLikeApi(int postId) async {
-  await request.post('${Api.moments}/$postId/like');
+// 点赞/取消点赞，返回最终是否已点赞
+Future<bool> toggleLikeApi(int postId) async {
+  final res = await request.post('${Api.moments}/$postId/like');
+  return res == true;
 }
 
 // 添加评论
@@ -62,9 +63,28 @@ Future<MomentsCommentItem> addCommentApi({
   return MomentsCommentItem.fromJson(res);
 }
 
-// 删除评论
-Future<void> deleteCommentApi(int commentId) async {
-  await request.get('${Api.moments}/comment/$commentId/delete');
+// 删除评论，返回后端实际删除条数（含级联子回复）
+Future<int> deleteCommentApi(int commentId) async {
+  final res = await request.post('${Api.moments}/comment/$commentId/delete');
+  return (res as num?)?.toInt() ?? 0;
+}
+
+// 分页获取动态评论（按时间倒序，最新一页在前）
+Future<PageRes> getMomentsCommentsApi({
+  required int postId,
+  required int page,
+  int pageSize = 50,
+}) async {
+  final res = await request.get(
+    '${Api.moments}/$postId/comments',
+    params: {'page': page, 'pageSize': pageSize},
+  );
+  final pageRes = PageRes.fromJson(res);
+  return PageRes(
+    pages: pageRes.pages,
+    total: pageRes.total,
+    list: pageRes.list.map((e) => MomentsCommentItem.fromJson(e)).toList(),
+  );
 }
 
 // 获取指定用户的动态列表

@@ -30,6 +30,7 @@ import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/model/enums/group.dart';
 import 'package:zchat/pages/chat/widgets/chat_message.dart';
 import 'package:zchat/pages/contact/contact_select.dart';
+import 'package:zchat/routes/index.dart' show routeObserver;
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/message.dart';
 import 'package:zchat/stores/session.dart';
@@ -46,7 +47,9 @@ class ChatMessagePage extends StatefulWidget {
   State<ChatMessagePage> createState() => _ChatMessagePageState();
 }
 
-class _ChatMessagePageState extends State<ChatMessagePage> {
+class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
+  // 路由订阅状态：从上层页面返回时恢复当前活跃会话
+  bool _routeSubscribed = false;
   // 联系人id(用户/群聊)
   String _contactId = '';
 
@@ -117,6 +120,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
   // 是否正在请求
   bool _isLoading = false;
 
+  // 消息列表请求序号，旧请求晚到时丢弃，避免与清空重载/定位互相覆盖
+  int _msgRequestSeq = 0;
+
   // 是否还有更多数据
   bool _hasMore = true;
 
@@ -178,6 +184,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
 
   // 是否正在转发(防重复发送)
   bool _isForwarding = false;
+  // 是否正在发送文本(防重复发送)
+  bool _isSendingText = false;
 
   // 根据文件后缀获取文件类型
   FileTypeEnum _getFileType(String filePath) {
@@ -186,14 +194,27 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     if (index == -1) {
       return FileTypeEnum.file;
     }
-    // 后缀名
-    final ext = filePath.substring(index + 1);
+    // 后缀名统一转小写，兼容 IMG_0001.JPG 这类大写后缀
+    final ext = filePath.substring(index + 1).toLowerCase();
     if (GlobalConstants.imageFormats.contains(ext)) {
       return FileTypeEnum.image;
     } else if (GlobalConstants.videoFormats.contains(ext)) {
       return FileTypeEnum.video;
     }
     return FileTypeEnum.file;
+  }
+
+  // 会话列表最后一条消息文案（群聊带发送者昵称前缀，与服务端/WS 推送一致）
+  String _lastMessageText(ChatMessageRes msg, int contactType) {
+    if (contactType == UserContactTypeEnum.group &&
+        msg.messageType != MessageTypeEnum.systemNotice.type) {
+      final nickname =
+          msg.sendUserNickname ?? _userController.userInfo.value?.nickname;
+      if (nickname != null && nickname.isNotEmpty) {
+        return '$nickname: ${msg.messageContent}';
+      }
+    }
+    return msg.messageContent;
   }
 
   // 校验文件大小
@@ -250,16 +271,23 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
           filePath,
           filename: filename,
         );
-        // 发送消息
-        final msg = await sendMessageApi(
-          SendMsgReq(
-            contactId: _contactId,
-            contactType: _contactType,
-            messageType: MessageTypeEnum.file.type,
-            messageContent: fileType.messageContent,
-            file: multipart,
-          ),
-        );
+        // 发送消息（失败时 request.dart 已弹提示）
+        final ChatMessageRes msg;
+        try {
+          msg = await sendMessageApi(
+            SendMsgReq(
+              contactId: _contactId,
+              contactType: _contactType,
+              messageType: MessageTypeEnum.file.type,
+              messageContent: fileType.messageContent,
+              file: multipart,
+            ),
+          );
+        } catch (_) {
+          // 单个文件失败不影响后续文件
+          continue;
+        }
+        if (!mounted) return;
         setState(() {
           // 添加到发送后的消息到列表
           _msgList.insert(0, msg);
@@ -269,143 +297,72 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
         // 更新会话的lastMessage和lastReceiveTime
         _sessionStore.updateLastMessage(
           _sessionId,
-          fileType.messageContent,
+          _lastMessageText(msg, _contactType),
           msg.sendTime,
         );
       }
     }
   }
 
-  // 发送图片或视频消息(相册)
-  void _sendMediaFromGallery(String mediaType) async {
-    // 获取相册权限
-    final status = await requestGalleryPermission();
-    // 获取失败
-    if (status.isDenied) {
-      ToastUtils.showGlobalToast(msg: '没有权限');
+  // 发送图片或视频消息(相册/摄像头共用)
+  void _sendMedia({
+    required ImageSource source,
+    required String mediaType,
+  }) async {
+    // 相册需要先申请读取权限
+    if (source == ImageSource.gallery) {
+      final status = await requestGalleryPermission();
+      if (status.isDenied) {
+        ToastUtils.showGlobalToast(msg: '没有权限');
+        return;
+      }
+    }
+    final picker = ImagePicker();
+    XFile? media;
+    if (mediaType == 'image') {
+      media = source == ImageSource.camera
+          ? await picker.pickImage(
+              source: source,
+              maxWidth: 240.w,
+              maxHeight: 500.w,
+            )
+          : await picker.pickImage(source: source);
+    } else if (mediaType == 'video') {
+      media = source == ImageSource.camera
+          ? await picker.pickVideo(
+              source: source,
+              maxDuration: Duration(minutes: 5),
+            )
+          : await picker.pickVideo(source: source);
+    }
+    if (media == null) return;
+    final filePath = media.path;
+    final fileSize = await media.length();
+    final filename = media.name;
+    final fileType = _getFileType(filePath);
+    if (!_validateFileSize(fileType, fileSize)) {
       return;
     }
-    // 从相册中获取图片或视频
-    final picker = ImagePicker();
-    XFile? media;
-    if (mediaType == 'image') {
-      media = await picker.pickImage(source: ImageSource.gallery);
-    } else if (mediaType == 'video') {
-      media = await picker.pickVideo(source: ImageSource.gallery);
-    }
-    if (media != null) {
-      // 文件路径
-      final filePath = media.path;
-      // 文件大小
-      final fileSize = await media.length();
-      // 文件名
-      final filename = media.name;
-      // 文件类型
-      final fileType = _getFileType(filePath);
-      // 校验文件大小
-      if (!_validateFileSize(fileType, fileSize)) {
-        return;
-      }
-      final multipart = await MultipartFile.fromFile(
-        filePath,
-        filename: filename,
-      );
-      // 发送消息
-      final msg = await sendMessageApi(
-        SendMsgReq(
-          contactId: _contactId,
-          contactType: _contactType,
-          messageType: MessageTypeEnum.file.type,
-          messageContent: fileType.messageContent,
-          file: multipart,
-        ),
-      );
-      setState(() {
-        // 添加到发送后的消息到列表
-        _msgList.insert(0, msg);
-      });
-      // 滚动到底部
-      _scrollToBottom();
-      // 更新会话的lastMessage和lastReceiveTime
-      _sessionStore.updateLastMessage(
-        _sessionId,
-        fileType.messageContent,
-        msg.sendTime,
-      );
-    }
-  }
-
-  // 发送图片或视频消息(摄像头)
-  void _sendMediaFromCamera(String mediaType) async {
-    // 从摄像头拍摄图片或视频
-    final picker = ImagePicker();
-    XFile? media;
-    if (mediaType == 'image') {
-      media = await picker.pickImage(
-        source: ImageSource.camera,
-        maxWidth: 240.w,
-        maxHeight: 500.w,
-      );
-    } else if (mediaType == 'video') {
-      media = await picker.pickVideo(
-        source: ImageSource.camera,
-        maxDuration: Duration(minutes: 5),
-      );
-    }
-    if (media != null) {
-      // 文件路径
-      final filePath = media.path;
-      // 文件大小
-      final fileSize = await media.length();
-      // 文件名
-      final filename = media.name;
-      // 文件类型
-      final fileType = _getFileType(filePath);
-      // 校验文件大小
-      if (!_validateFileSize(fileType, fileSize)) {
-        return;
-      }
-      final multipart = await MultipartFile.fromFile(
-        filePath,
-        filename: filename,
-      );
-      // 发送消息
-      final msg = await sendMessageApi(
-        SendMsgReq(
-          contactId: _contactId,
-          contactType: _contactType,
-          messageType: MessageTypeEnum.file.type,
-          messageContent: fileType.messageContent,
-          file: multipart,
-        ),
-      );
-      setState(() {
-        // 添加到发送后的消息到列表
-        _msgList.insert(0, msg);
-      });
-      // 滚动到底部
-      _scrollToBottom();
-      // 更新会话的lastMessage和lastReceiveTime
-      _sessionStore.updateLastMessage(
-        _sessionId,
-        fileType.messageContent,
-        msg.sendTime,
-      );
-    }
-  }
-
-  // 发送个人名片
-  Future<void> _sendPersonCard(PersonCardData contact) async {
-    // 发送消息
-    final msg = await sendMessageApi(
-      SendMsgReq(
-        contactId: _contactId,
-        contactType: _contactType,
-        messageType: MessageTypeEnum.personCard.type,
-        messageContent: MessageTypeEnum.personCard.messageContent,
-        data: jsonEncode(contact.toJson()),
-      ),
+    final multipart = await MultipartFile.fromFile(
+      filePath,
+      filename: filename,
     );
+    // 发送消息（失败时 request.dart 已弹提示）
+    final ChatMessageRes msg;
+    try {
+      msg = await sendMessageApi(
+        SendMsgReq(
+          contactId: _contactId,
+          contactType: _contactType,
+          messageType: MessageTypeEnum.file.type,
+          messageContent: fileType.messageContent,
+          file: multipart,
+        ),
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       // 添加到发送后的消息到列表
       _msgList.insert(0, msg);
@@ -415,7 +372,39 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     // 更新会话的lastMessage和lastReceiveTime
     _sessionStore.updateLastMessage(
       _sessionId,
-      MessageTypeEnum.personCard.messageContent,
+      _lastMessageText(msg, _contactType),
+      msg.sendTime,
+    );
+  }
+
+  // 发送个人名片
+  Future<void> _sendPersonCard(PersonCardData contact) async {
+    // 发送消息（失败时 request.dart 已弹提示）
+    final ChatMessageRes msg;
+    try {
+      msg = await sendMessageApi(
+        SendMsgReq(
+          contactId: _contactId,
+          contactType: _contactType,
+          messageType: MessageTypeEnum.personCard.type,
+          messageContent: MessageTypeEnum.personCard.messageContent,
+          data: jsonEncode(contact.toJson()),
+        ),
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      // 添加到发送后的消息到列表
+      _msgList.insert(0, msg);
+    });
+    // 滚动到底部
+    _scrollToBottom();
+    // 更新会话的lastMessage和lastReceiveTime
+    _sessionStore.updateLastMessage(
+      _sessionId,
+      _lastMessageText(msg, _contactType),
       msg.sendTime,
     );
   }
@@ -462,15 +451,21 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
 
   // 发起视频通话
   void _makeVideoCall() async {
-    // 发送消息
-    final msg = await sendMessageApi(
-      SendMsgReq(
-        contactId: _contactId,
-        contactType: _contactType,
-        messageType: MessageTypeEnum.videoCall.type,
-        messageContent: MessageTypeEnum.videoCall.messageContent,
-      ),
-    );
+    // 发送消息（失败时 request.dart 已弹提示，如对方不在线/对方忙）
+    final ChatMessageRes msg;
+    try {
+      msg = await sendMessageApi(
+        SendMsgReq(
+          contactId: _contactId,
+          contactType: _contactType,
+          messageType: MessageTypeEnum.videoCall.type,
+          messageContent: MessageTypeEnum.videoCall.messageContent,
+        ),
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       // 添加到发送后的消息到列表
       _msgList.insert(0, msg);
@@ -480,7 +475,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     // 更新会话的lastMessage和lastReceiveTime
     _sessionStore.updateLastMessage(
       _sessionId,
-      MessageTypeEnum.videoCall.messageContent,
+      _lastMessageText(msg, _contactType),
       msg.sendTime,
     );
     // 前往视频通话页面
@@ -497,15 +492,21 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
 
   // 发起语音通话
   void _makeVoiceCall() async {
-    // 发送消息
-    final msg = await sendMessageApi(
-      SendMsgReq(
-        contactId: _contactId,
-        contactType: _contactType,
-        messageType: MessageTypeEnum.voiceCall.type,
-        messageContent: MessageTypeEnum.voiceCall.messageContent,
-      ),
-    );
+    // 发送消息（失败时 request.dart 已弹提示，如对方不在线/对方忙）
+    final ChatMessageRes msg;
+    try {
+      msg = await sendMessageApi(
+        SendMsgReq(
+          contactId: _contactId,
+          contactType: _contactType,
+          messageType: MessageTypeEnum.voiceCall.type,
+          messageContent: MessageTypeEnum.voiceCall.messageContent,
+        ),
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       // 添加到发送后的消息到列表
       _msgList.insert(0, msg);
@@ -515,7 +516,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     // 更新会话的lastMessage和lastReceiveTime
     _sessionStore.updateLastMessage(
       _sessionId,
-      MessageTypeEnum.voiceCall.messageContent,
+      _lastMessageText(msg, _contactType),
       msg.sendTime,
     );
     // 前往视频通话页面
@@ -603,8 +604,26 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
           _msgList.insert(0, message);
         });
         _scrollToBottom();
-        // 弹出提示
-        showPromptDialog(context, '当前群聊已解散');
+        // 页面被上层页面覆盖时不弹窗，避免与上层页面自己的返回流程竞争
+        if (ModalRoute.of(context)?.isCurrent ?? false) {
+          showPromptDialog(context, '当前群聊已解散');
+        }
+        return;
+      }
+      // 删除联系人/退出群聊：当前打开的会话已失效，提示后退出页面
+      if (event.type == ServerMsgType.deleteContact) {
+        final data = event.msg;
+        final contactId = data is Map ? data['contactId'] : null;
+        if (contactId != _contactId) {
+          return;
+        }
+        // 被上层页面覆盖时由发起操作的页面负责返回，不弹窗不 pop
+        if (ModalRoute.of(context)?.isCurrent != true) {
+          return;
+        }
+        showPromptDialog(context, '你已不在该会话中').whenComplete(() {
+          if (mounted) Navigator.pop(context);
+        });
         return;
       }
       // 更新群聊信息
@@ -619,6 +638,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
           (msg) => msg.messageId == event.msg.messageId,
         );
         if (message != null) {
+          // 正在播放被撤回的语音时立即停止
+          if (VoicePlayer.instance.playingKey.value == '${message.messageId}') {
+            unawaited(VoicePlayer.instance.stop());
+          }
           setState(() {
             message.status = MessageStatusEnum.recalled.status;
           });
@@ -627,7 +650,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
       }
       // 机器人输入中状态
       if (event.type == ServerMsgType.aiTyping) {
-        final typingSessionId = (event.msg as Map<String, dynamic>)['sessionId'];
+        final typingSessionId =
+            (event.msg as Map<String, dynamic>)['sessionId'];
         if (typingSessionId != _sessionId) {
           return;
         }
@@ -650,6 +674,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
       }
       // 消息内容
       final msg = event.msg as ChatMessageRes;
+      // 只处理当前打开的会话，避免把其他会话的推送消息插进当前聊天记录
+      if (!isMessageInSession(msg, _sessionId)) {
+        return;
+      }
       // webrtc信令消息：通话挂断时更新本地通话消息的data（实时显示通话状态）
       if (msg.messageType == MessageTypeEnum.rtcSignal.type) {
         _updateCallMessageData(msg);
@@ -697,18 +725,31 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     });
   }
 
+  // 撤回成功后仅当被撤回的是最新一条才更新会话预览
+  void _onMessageRecalled(ChatMessageRes message) {
+    if (isLatestMessage(message, _msgList)) {
+      _sessionStore.updateLastMessage(
+        message.sessionId,
+        '已撤回一条消息',
+        DateTime.now().millisecondsSinceEpoch,
+      );
+    }
+  }
+
   // 获取消息列表
   Future<void> _getMsgList({bool clear = false, int? page}) async {
-    // 如果正在请求或者没有更多数据了
-    if (_isLoading || !_hasMore) {
+    // 清空重载（回到最新/定位）必须绕开旧的 _hasMore 和 _isLoading 状态
+    if (!clear && (_isLoading || !_hasMore)) {
       return;
     }
+    final requestSeq = ++_msgRequestSeq;
     _isLoading = true;
     try {
       // 清空模式（定位加载）：重置最大消息id
       if (clear) {
         _msgList.clear();
         _maxMessageId = null;
+        _hasMore = true;
       }
       // 如果已经存在消息
       if (_msgList.isNotEmpty) {
@@ -722,6 +763,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
           maxMessageId: _maxMessageId,
         ),
       );
+      if (!mounted || requestSeq != _msgRequestSeq) return;
       final list = res.list.map((msg) => ChatMessageRes.fromJson(msg)).toList();
       if (list.isEmpty) {
         _hasMore = false;
@@ -732,41 +774,61 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
       _msgList = [..._msgList, ...list];
       setState(() {});
     } catch (e) {
+      if (requestSeq != _msgRequestSeq) return;
       // 请求失败（request.dart已弹出错误提示），打印日志便于排查
       print('加载消息列表失败: $e');
     } finally {
-      // 无论成功失败都复位加载状态，避免卡死导致后续加载被跳过
-      _isLoading = false;
+      // 只有最新请求才能复位加载状态，避免旧请求覆盖新加载状态
+      if (requestSeq == _msgRequestSeq) {
+        _isLoading = false;
+      }
     }
   }
 
   // 获取联系人信息
   Future<void> _getContactInfo() async {
-    final contactInfo = await getContactInfoApi(_contactId);
-    // 结果为空
-    if (contactInfo == null) {
-      ToastUtils.showGlobalToast(msg: '没有查询到该联系人信息');
-      Navigator.pop(context);
-      return;
+    try {
+      final contactInfo = await getContactInfoApi(_contactId);
+      if (!mounted) return;
+      // 结果为空
+      if (contactInfo == null) {
+        ToastUtils.showGlobalToast(msg: '没有查询到该联系人信息');
+        Navigator.pop(context);
+        return;
+      }
+      _contactInfo = contactInfo;
+      // 群聊从联系人列表进入时可能还没加载会话列表，先用联系人接口返回的 sessionId 兜底
+      if (_sessionId.isEmpty && contactInfo.sessionId.isNotEmpty) {
+        _sessionId = contactInfo.sessionId;
+        setActiveSession(_sessionId);
+        _messageStore.clearSessionUnreadCount(_sessionId);
+      }
+      setState(() {});
+    } catch (_) {
+      // request.dart 已弹提示
     }
-    _contactInfo = contactInfo;
-    setState(() {});
   }
 
   // 删除好友/群聊
   void _delContact() async {
-    await delContactApi(_contactId, _contactType);
-    ToastUtils.showGlobalToast(msg: '删除成功');
-    // 删除联系人和会话
-    _userContactController.del(_contactId, _contactType);
-    _sessionStore.delSession(_contactId);
-    Navigator.pop(context);
+    try {
+      await delContactApi(_contactId, _contactType);
+      if (!mounted) return;
+      ToastUtils.showGlobalToast(msg: '删除成功');
+      // 删除联系人和会话
+      _userContactController.del(_contactId, _contactType);
+      _sessionStore.delSession(_contactId);
+      Navigator.pop(context);
+    } catch (_) {
+      // request.dart 已弹提示
+    }
   }
 
   // 滚动到底部
   void _scrollToBottom() {
     // 等待当前帧绘制完成后再滚动到底部
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_msgListController.hasClients) return;
       _msgListController.jumpTo(0);
     });
   }
@@ -782,9 +844,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     try {
       // 目标消息所在页码（按消息id倒序分页）
       var pageNum = await getMsgPageNumApi(targetMessageId, _pageSize);
+      if (!mounted) return;
       // 从目标页加载，如果目标消息不在该页则向前翻页查找（防止期间有新消息导致页码偏移）
       while (true) {
         await _getMsgList(clear: true, page: pageNum);
+        if (!mounted) return;
         if (_msgList.any((m) => m.messageId == targetMessageId)) {
           break;
         }
@@ -808,6 +872,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     } catch (e) {
       // 定位失败（如页码接口异常），回退到加载最新消息
       print('定位消息失败: $e');
+      if (!mounted) return;
       setState(() => _isLocated = false);
       _maxMessageId = null;
       await _getMsgList();
@@ -844,8 +909,6 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     setState(() {
       _isLocated = false;
       _highlightMessageId = null;
-      // 强制复位，防止定位加载未完成时点击导致跳过加载
-      _isLoading = false;
     });
     _maxMessageId = null;
     await _getMsgList(clear: true);
@@ -889,46 +952,65 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
 
   // 发送文本消息
   void _sendText() async {
+    if (_isSendingText) return;
     // 如果消息为空
     if (_msg.isBlank == true) {
       ToastUtils.showGlobalToast(msg: '消息不能为空');
       return;
     }
-    // 发送消息
-    final msg = await sendMessageApi(
-      SendMsgReq(
-        contactId: _contactId,
-        contactType: _contactType,
-        messageType: MessageTypeEnum.text.type,
-        messageContent: _msg,
-      ),
-    );
+    final sendingText = _msg;
+    _isSendingText = true;
+    // 发送消息（失败时 request.dart 已弹提示，输入框保留原文方便重发）
+    final ChatMessageRes msg;
+    try {
+      msg = await sendMessageApi(
+        SendMsgReq(
+          contactId: _contactId,
+          contactType: _contactType,
+          messageType: MessageTypeEnum.text.type,
+          messageContent: sendingText,
+        ),
+      );
+    } catch (_) {
+      return;
+    } finally {
+      _isSendingText = false;
+    }
+    if (!mounted) return;
     setState(() {
       // 添加到发送后的消息到列表
       _msgList.insert(0, msg);
     });
-    // 清空输入框(controller与notifier各自触发局部刷新, 无需重建整个页面)
-    _messageController.clear();
-    _msg = '';
+    // 仅当输入框仍是本次发送的文本时才清空，避免清掉等待期间新输入的草稿
+    if (_msg == sendingText) {
+      _messageController.clear();
+      _msg = '';
+    }
     // 滚动到底部
     _scrollToBottom();
     // 更新会话的lastMessage和lastReceiveTime
     _sessionStore.updateLastMessage(
       _sessionId,
-      msg.messageContent,
+      _lastMessageText(msg, _contactType),
       msg.sendTime,
     );
   }
 
   // 转发消息
   void _shareMessage(ChatMessageRes message, UserContactRes contact) async {
-    final msg = await shareMessageApi(
-      ShareMsgReq(
-        messageId: message.messageId,
-        contactId: contact.contactId,
-        contactType: contact.contactType,
-      ),
-    );
+    final ChatMessageRes msg;
+    try {
+      msg = await shareMessageApi(
+        ShareMsgReq(
+          messageId: message.messageId,
+          contactId: contact.contactId,
+          contactType: contact.contactType,
+        ),
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
     // 如果是当前会话的消息，就执行和其他方法一样的操作
     if (msg.sessionId == _sessionId) {
       setState(() {
@@ -941,7 +1023,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
     // 更新会话的lastMessage和lastReceiveTime
     _sessionStore.updateLastMessage(
       msg.sessionId,
-      msg.messageContent,
+      _lastMessageText(msg, contact.contactType),
       msg.sendTime,
     );
     ToastUtils.showGlobalToast(msg: '发送成功');
@@ -997,16 +1079,19 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
 
   // 构建聊天记录快照(按时间升序)
   List<Map<String, dynamic>> _buildSnapshot() {
-    final selected = _msgList
-        .where((m) =>
-            _selectedIds.contains(m.messageId) &&
-            m.status == MessageStatusEnum.sent.status)
-        .toList()
-      ..sort((a, b) {
-        // 时间相同按消息id稳定排序
-        final timeCmp = a.sendTime.compareTo(b.sendTime);
-        return timeCmp != 0 ? timeCmp : a.messageId.compareTo(b.messageId);
-      });
+    final selected =
+        _msgList
+            .where(
+              (m) =>
+                  _selectedIds.contains(m.messageId) &&
+                  m.status == MessageStatusEnum.sent.status,
+            )
+            .toList()
+          ..sort((a, b) {
+            // 时间相同按消息id稳定排序
+            final timeCmp = a.sendTime.compareTo(b.sendTime);
+            return timeCmp != 0 ? timeCmp : a.messageId.compareTo(b.messageId);
+          });
     return List.generate(selected.length, (index) {
       final m = selected[index];
       return {
@@ -1078,7 +1163,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
                 // 更新会话的lastMessage和lastReceiveTime
                 _sessionStore.updateLastMessage(
                   msg.sessionId,
-                  msg.messageContent,
+                  _lastMessageText(msg, contact.contactType),
                   msg.sendTime,
                 );
                 ToastUtils.showGlobalToast(msg: '发送成功');
@@ -1183,6 +1268,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
             scrollController: _msgListController,
             onShareMessage: _shareMessage,
             onVideoOrVoiceCall: _onVideoOrVoiceCall,
+            onRecalled: _onMessageRecalled,
             multiSelectMode: _multiSelect,
             selected: _selectedIds.contains(message.messageId),
             onSelectTap: selectable
@@ -1459,7 +1545,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
       // 更新会话的lastMessage和lastReceiveTime
       _sessionStore.updateLastMessage(
         _sessionId,
-        MessageTypeEnum.voice.messageContent,
+        _lastMessageText(msg, _contactType),
         msg.sendTime,
       );
     } catch (_) {
@@ -1541,7 +1627,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
         });
       },
       textInputAction: TextInputAction.send,
-      maxLength: 300,
+      maxLength: 2000,
       maxLines: 3,
       minLines: 1,
       // 隐藏计数文本
@@ -1690,28 +1776,28 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
         name: '图片',
         icon: MyIcon.gallery,
         onTap: () {
-          _sendMediaFromGallery('image');
+          _sendMedia(source: ImageSource.gallery, mediaType: 'image');
         },
       ),
       MoreItem(
         name: '视频',
         icon: MyIcon.video,
         onTap: () {
-          _sendMediaFromGallery('video');
+          _sendMedia(source: ImageSource.gallery, mediaType: 'video');
         },
       ),
       MoreItem(
         name: '拍照',
         icon: MyIcon.camera,
         onTap: () {
-          _sendMediaFromCamera('image');
+          _sendMedia(source: ImageSource.camera, mediaType: 'image');
         },
       ),
       MoreItem(
         name: '录像',
         icon: MyIcon.camera,
         onTap: () {
-          _sendMediaFromCamera('video');
+          _sendMedia(source: ImageSource.camera, mediaType: 'video');
         },
       ),
       // 机器人不能通话，隐藏通话入口
@@ -1975,11 +2061,38 @@ class _ChatMessagePageState extends State<ChatMessagePage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_routeSubscribed) {
+      final route = ModalRoute.of(context);
+      if (route is PageRoute) {
+        routeObserver.subscribe(this, route);
+        _routeSubscribed = true;
+      }
+    }
+  }
+
+  // 上层页面关闭、当前聊天页重新可见时恢复活跃会话
+  @override
+  void didPopNext() {
+    if (mounted && _sessionId.isNotEmpty) {
+      setActiveSession(_sessionId);
+    }
+  }
+
+  @override
   void dispose() {
-    // 删除活跃会话id
-    removeActiveSession();
+    if (_routeSubscribed) {
+      routeObserver.unsubscribe(this);
+    }
+    // 仅当仍是当前活跃会话时才清空，避免影响下层聊天页
+    if (activeSessionId == _sessionId) {
+      removeActiveSession();
+    }
     // 取消监听
     _streamSubscription.cancel();
+    // 离开聊天页时停止语音播放，避免声音在其它页面继续播
+    unawaited(VoicePlayer.instance.stop());
     // 取消输入中气泡定时器
     _typingTimer?.cancel();
     _messageController.dispose();

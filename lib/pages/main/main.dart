@@ -47,14 +47,8 @@ class _MainPageState extends State<MainPage> {
   int _currentTabIndex = 1;
   // PageView控制器
   final _pageController = PageController(initialPage: 1);
-  // 用户信息store
-  final _userController = Get.put(UserController());
-  // 联系人store
-  final _userContactController = Get.put(UserContactController());
-  // 聊天会话store
-  final _chatSessionStore = Get.put(ChatSessionStore());
-  // 消息store
-  final _messageStore = Get.put(MessageController());
+  // 消息store（依赖会话 store，需在 initState 中按顺序注册）
+  late final MessageController _messageStore;
 
   // 获取徽标数量(未读消息数)
   int _getUnreadCount(int index) {
@@ -95,6 +89,11 @@ class _MainPageState extends State<MainPage> {
   @override
   void initState() {
     super.initState();
+    // 注册全局 store，MessageController 依赖 ChatSessionStore 需最后注册
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    _messageStore = Get.put(MessageController());
     // 初始化toast
     ToastUtils.init();
     _initUser();
@@ -104,6 +103,7 @@ class _MainPageState extends State<MainPage> {
   Future<void> _initUser() async {
     // 初始化token管理器
     await tokenManager.init();
+    if (!mounted) return;
     final token = tokenManager.getToken();
     // 如果token为空，跳转到登录页面
     if (token.isEmpty) {
@@ -115,14 +115,8 @@ class _MainPageState extends State<MainPage> {
       );
       return;
     }
-    // 获取用户信息并存入store
-    _userController.getUserInfo();
-    // 获取联系人信息
-    _userContactController.getUserContactList();
-    // 获取群聊列表
-    _userContactController.getGroupList();
-    // 获取会话列表
-    _chatSessionStore.getSessionList();
+    // 拉取用户信息/联系人/群/会话（与 WS 连接成功后的同步共用同一实现）
+    syncAppData();
     initWebSocket();
   }
 

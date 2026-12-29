@@ -52,74 +52,76 @@ class _MyPageState extends State<MyPage> {
   }
 
   // 修改头像
-  void _updateAvatar(ImageSource source) async {
-    // 选择图片
-    final picker = ImagePicker();
-    final image = await picker.pickImage(source: source);
-    // 非空判断
-    if (image == null) {
+  Future<void> _updateAvatar(ImageSource source) async {
+    final XFile? image;
+    try {
+      image = await ImagePicker().pickImage(source: source);
+    } catch (_) {
+      ToastUtils.showGlobalToast(msg: '选择图片失败');
       return;
     }
-    // 让用户可以开始裁切图片
-    final croppedFile = await ImageCropper().cropImage(
-      sourcePath: image.path,
-      // 裁切页面设置
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: '裁剪头像',
-          toolbarColor: Colors.black,
-          toolbarWidgetColor: Colors.white,
-          initAspectRatio: CropAspectRatioPreset.original,
-          lockAspectRatio: true,
-        ),
-        IOSUiSettings(title: '裁剪头像'),
-      ],
-    );
-    // 裁切失败
-    if (croppedFile == null) {
-      return;
-    }
-    File avatar = File(croppedFile.path);
-    // 上传头像
-    // 文件路径
-    final path = avatar.path;
-    // 文件大小
-    final fileSize = await avatar.length();
-    // 校验文件大小
-    if (fileSize > GlobalConstants.imageMaxSize) {
-      return ToastUtils.showGlobalToast(
-        msg: '头像不能大于${GlobalConstants.imageMaxMB}MB',
+    if (image == null || !mounted) return;
+    final CroppedFile? croppedFile;
+    try {
+      croppedFile = await ImageCropper().cropImage(
+        sourcePath: image.path,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: '裁剪头像',
+            toolbarColor: Colors.black,
+            toolbarWidgetColor: Colors.white,
+            initAspectRatio: CropAspectRatioPreset.original,
+            lockAspectRatio: true,
+          ),
+          IOSUiSettings(title: '裁剪头像'),
+        ],
       );
+    } catch (_) {
+      ToastUtils.showGlobalToast(msg: '裁剪图片失败');
+      return;
     }
-    // 封装multipart
-    final file = await MultipartFile.fromFile(path);
-    // 调用更新头像接口
-    await updateUserAvatarApi(UpdateAvatarReq(avatar: file));
-    // 刷新头像
-    AvatarGlobal.refresh(_userController.userInfo.value?.userId ?? '-1');
-    // 关闭sheet
-    Navigator.pop(context);
+    if (croppedFile == null || !mounted) return;
+    final avatar = File(croppedFile.path);
+    try {
+      final fileSize = await avatar.length();
+      if (fileSize > GlobalConstants.avatarMaxSize) {
+        ToastUtils.showGlobalToast(
+          msg: '头像不能大于${GlobalConstants.avatarMaxMB}MB',
+        );
+        return;
+      }
+      final file = await MultipartFile.fromFile(avatar.path);
+      await updateUserAvatarApi(UpdateAvatarReq(avatar: file));
+      if (!mounted) return;
+      AvatarGlobal.refresh(_userController.userInfo.value?.userId ?? '-1');
+    } catch (_) {
+      // request.dart 已弹提示
+    }
   }
 
   // 显示修改头像sheet
   void _showUpdateSheet() {
-    showMyBottomSheet(context, [
-      SheetItem('从相册中选择图片', () {
-        _updateAvatar(ImageSource.gallery);
-      }),
-      SheetItem('拍照', () {
-        _updateAvatar(ImageSource.camera);
-      }),
-    ]);
+    showImageSourceSheet(context, _updateAvatar);
   }
 
   // 切换添加类型(加我为朋友时需要验证)
+  bool _isSavingJoinType = false;
+
   Future<void> _toggleJoinType(bool value) async {
-    final user = await updateUserInfoApi(
-      UpdateUserInfoReq(joinType: value ? 1 : 0),
-    );
-    _userController.userInfo.value = user;
-    ToastUtils.showGlobalToast(msg: value ? '已开启验证' : '已关闭验证');
+    if (_isSavingJoinType) return;
+    _isSavingJoinType = true;
+    try {
+      final user = await updateUserInfoApi(
+        UpdateUserInfoReq(joinType: value ? 1 : 0),
+      );
+      if (!mounted) return;
+      _userController.userInfo.value = user;
+      ToastUtils.showGlobalToast(msg: value ? '已开启验证' : '已关闭验证');
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSavingJoinType = false;
+    }
   }
 
   // 退出登录
@@ -132,12 +134,17 @@ class _MyPageState extends State<MyPage> {
     if (result == null || !result) {
       return;
     }
-    // 后端删除登录信息
-    await logoutApi();
-    // 删除token
-    tokenManager.removeToken();
-    // 断开websocket连接
-    closeWebSocket();
+    // 后端删除登录信息（失败也要清理本地登录态，避免离线时无法退出）
+    try {
+      await logoutApi();
+    } catch (_) {
+      // request.dart 已弹提示
+    }
+    // WS 4001 路径可能已先清理并跳转登录页，此时不再重复 push 登录页
+    final handledByWebSocket = tokenManager.getToken().isEmpty;
+    // 清理本地登录态、内存 store 与 websocket 连接
+    clearLocalSession();
+    if (!mounted || handledByWebSocket) return;
     // 关闭所有页面并跳转到登录页面
     Navigator.pushNamedAndRemoveUntil(
       context,
@@ -279,10 +286,7 @@ class _MyPageState extends State<MyPage> {
               SizedBox(width: 10.w),
               // Flexible防止长文本(如个性签名)撑爆行布局
               Expanded(
-                child: Align(
-                  alignment: .centerEnd,
-                  child: trailing,
-                )
+                child: Align(alignment: .centerEnd, child: trailing),
               ),
             ],
             SizedBox(width: 10.w),

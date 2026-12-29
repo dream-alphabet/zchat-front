@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -45,22 +47,34 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   // 获取联系人信息
   Future<void> _getContactInfo() async {
-    final contactInfo = await getContactInfoApi(_contactId);
-    // 结果为空
-    if (contactInfo == null) {
-      ToastUtils.showGlobalToast(msg: '用户/群聊不存在');
-      Navigator.pop(context);
-      return;
+    try {
+      final contactInfo = await getContactInfoApi(_contactId);
+      if (!mounted) return;
+      // 结果为空
+      if (contactInfo == null) {
+        ToastUtils.showGlobalToast(msg: '用户/群聊不存在');
+        Navigator.pop(context);
+        return;
+      }
+      // 群聊状态为已解散
+      if (contactInfo.contactType == UserContactTypeEnum.group &&
+          contactInfo.groupStatus == GroupStatusEnum.dissolve) {
+        await showPromptDialog(context, '群聊已解散');
+        if (!mounted) return;
+        Navigator.pop(context);
+        return;
+      }
+      // 搜索邮箱时后端会返回真实 userId，后续加好友/朋友圈等操作都用真实 id
+      if (contactInfo.contactId.isNotEmpty) {
+        _contactId = contactInfo.contactId;
+      }
+      _contactInfo = contactInfo;
+      // 非好友/非群成员不在头像更新推送范围内，进入资料页时主动刷新一次头像
+      unawaited(AvatarGlobal.refresh(_contactId));
+      setState(() {});
+    } catch (_) {
+      // request.dart 已弹提示
     }
-    // 群聊状态为已解散
-    if (contactInfo.contactType == UserContactTypeEnum.group &&
-        contactInfo.groupStatus == GroupStatusEnum.dissolve) {
-      await showPromptDialog(context, '群聊已解散');
-      Navigator.pop(context);
-      return;
-    }
-    _contactInfo = contactInfo;
-    setState(() {});
   }
 
   // 构建顶部操作区域
@@ -235,6 +249,8 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
     if (contactInfo == null) return false;
     // 自己
     if (_contactId == _userController.userInfo.value?.userId) return true;
+    // 群聊没有朋友圈
+    if (contactInfo.contactType != UserContactTypeEnum.user) return false;
     // 好友
     if (contactInfo.contactStatus != UserContactStatusEnum.friend) return false;
     // 对方设置了我仅聊天，隐藏朋友圈入口

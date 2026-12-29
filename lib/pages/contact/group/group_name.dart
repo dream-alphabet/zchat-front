@@ -38,19 +38,30 @@ class _GroupNamePageState extends State<GroupNamePage> {
     });
   }
 
+  bool _isSaving = false;
+
   // 更新群名称
   void _updateGroupName() async {
+    if (_isSaving) return;
     final newGroupName = _newGroupName.trim();
     if (newGroupName.isEmpty) {
       ToastUtils.showGlobalToast(msg: '群名称不能为空');
       return;
     }
-    await updateGroupApi(
-      _group!.groupId,
-      UpdateGroupReq(groupName: newGroupName, groupNotice: ''),
-    );
-    ToastUtils.showGlobalToast(msg: '修改成功');
-    Navigator.pop(context);
+    _isSaving = true;
+    try {
+      await updateGroupApi(
+        _group!.groupId,
+        UpdateGroupReq(groupName: newGroupName),
+      );
+      ToastUtils.showGlobalToast(msg: '修改成功');
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
+    }
   }
 
   // 构建提示
@@ -79,7 +90,7 @@ class _GroupNamePageState extends State<GroupNamePage> {
                 _newGroupName = value;
               },
               textInputAction: .done,
-              maxLength: 20,
+              maxLength: 50,
               maxLines: 1,
               // 隐藏计数文本
               buildCounter:

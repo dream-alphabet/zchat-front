@@ -20,12 +20,22 @@ class UserContactController extends GetxController {
     groupList.value = await getContactListApi(UserContactTypeEnum.group);
   }
 
-  // 新增联系人
+  // 新增联系人（按 id 幂等：已存在则替换，避免推送与整表刷新竞态导致重复）
   void addContact(int contactType, UserContactRes contact) {
     if (UserContactTypeEnum.group == contactType) {
-      groupList.add(contact);
+      final index = groupList.indexWhere((g) => g.contactId == contact.contactId);
+      if (index != -1) {
+        groupList[index] = contact;
+      } else {
+        groupList.add(contact);
+      }
     } else if (UserContactTypeEnum.user == contactType) {
-      userList.add(contact);
+      final index = userList.indexWhere((c) => c.contactId == contact.contactId);
+      if (index != -1) {
+        userList[index] = contact;
+      } else {
+        userList.add(contact);
+      }
     }
   }
 
@@ -50,7 +60,7 @@ class UserContactController extends GetxController {
 
   // 更新群名称
   void updateGroupName(String groupId, String groupName) {
-    final index = groupList.indexOf((group) => group.contactId == groupId);
+    final index = groupList.indexWhere((group) => group.contactId == groupId);
     if (index != -1) {
       final group = groupList[index];
       group.originName = groupName;
@@ -79,8 +89,8 @@ class UserContactController extends GetxController {
   // 更新联系人设置
   void updateContact(
     String contactId, {
-    String remark = '',
-    String groupNickname = '',
+    String? remark,
+    String? groupNickname,
     int? disturb,
     int? permission,
   }) {
@@ -88,17 +98,29 @@ class UserContactController extends GetxController {
     if (contact == null) {
       return;
     }
-    if (remark.isNotEmpty) {
-      contact.remark = remark;
+    if (remark != null) {
+      contact.remark = remark.isEmpty ? null : remark;
     }
-    if (groupNickname.isNotEmpty) {
-      contact.groupNickname = groupNickname;
+    if (groupNickname != null) {
+      contact.groupNickname = groupNickname.trim().isEmpty
+          ? null
+          : groupNickname;
     }
     if (disturb != null) {
       contact.disturb = disturb;
     }
     if (permission != null) {
       contact.permission = permission;
+    }
+    // 原地改字段不会触发 RxList 通知，重新赋值一次让界面刷新
+    final groupIndex = groupList.indexWhere((g) => g.contactId == contactId);
+    if (groupIndex != -1) {
+      groupList[groupIndex] = contact;
+    } else {
+      final userIndex = userList.indexWhere((u) => u.contactId == contactId);
+      if (userIndex != -1) {
+        userList[userIndex] = contact;
+      }
     }
   }
 }

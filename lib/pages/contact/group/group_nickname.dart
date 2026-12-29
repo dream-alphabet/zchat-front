@@ -7,7 +7,6 @@ import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/contact.dart';
-import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/page_header.dart';
 
@@ -29,14 +28,8 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
   // 群聊昵称
   String _groupNickname = '';
 
-  // 群聊昵称是否为空
-  bool get _isGroupNicknameEmpty => _groupNickname.trim().isEmpty;
-
   // 联系人store
   final _userContactController = Get.find<UserContactController>();
-
-  // 用户store
-  final _userController = Get.find<UserController>();
 
   @override
   void initState() {
@@ -53,9 +46,7 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
             UserContactTypeEnum.group,
           );
           if (contact != null) {
-            _groupNickname =
-                contact.groupNickname ??
-                _userController.userInfo.value!.nickname;
+            _groupNickname = contact.groupNickname ?? '';
             _groupNicknameController.text = _groupNickname;
           }
         });
@@ -64,25 +55,33 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
   }
 
   // 修改群昵称
+  bool _isSaving = false;
+
   void _updateGroupNickname() async {
-    if (_isGroupNicknameEmpty) {
-      ToastUtils.showGlobalToast(msg: '群昵称不能为空');
-      return;
+    if (_isSaving) return;
+    final nickname = _groupNickname.trim();
+    _isSaving = true;
+    try {
+      await updateContactSettingApi(
+        UpdateContactSettingReq(
+          contactId: _groupId,
+          groupNickname: nickname,
+        ),
+      );
+      if (!mounted) return;
+      // 更新本地store的群昵称（空字符串表示清空）
+      _userContactController.updateContact(
+        _groupId,
+        groupNickname: nickname,
+      );
+      ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
+        if (mounted) Navigator.pop(context);
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
     }
-    await updateContactSettingApi(
-      UpdateContactSettingReq(
-        contactId: _groupId,
-        groupNickname: _groupNickname,
-      ),
-    );
-    // 更新本地store的群昵称
-    _userContactController.updateContact(
-      _groupId,
-      groupNickname: _groupNickname,
-    );
-    ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
-      Navigator.pop(context);
-    });
   }
 
   // 构建提示

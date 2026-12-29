@@ -82,25 +82,51 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
     // 最多可以选几张图片
     final limit = _maxImageCount - _imageList.length;
     List<XFile> images = [];
-    if (source == ImageSource.gallery) {
-      images = await picker.pickMultiImage(limit: limit);
-    } else if (source == ImageSource.camera) {
-      final image = await picker.pickImage(source: source);
-      if (image == null) {
-        return;
+    try {
+      if (source == ImageSource.gallery) {
+        images = await picker.pickMultiImage(limit: limit);
+      } else if (source == ImageSource.camera) {
+        final image = await picker.pickImage(source: source);
+        if (image == null) {
+          return;
+        }
+        images.add(image);
       }
-      images.add(image);
+    } catch (_) {
+      if (mounted) {
+        ToastUtils.showGlobalToast(msg: '选择图片失败');
+      }
+      return;
     }
+    if (!mounted) return;
     // 添加图片到图片列表(最多取前MaxCount张)
     setState(() {
       _imageList.addAll(images.take(limit));
-      Navigator.pop(context);
     });
   }
 
   // 发布动态
   Future<void> _publish() async {
     if (_isEmpty || _isPublishing) return;
+    // 部分可见/不给谁看必须选择联系人，否则后端校验必拒绝
+    if ((_visibleType == 2 || _visibleType == 3) && _visibleUserIds.isEmpty) {
+      ToastUtils.showGlobalToast(msg: '请选择联系人');
+      return;
+    }
+    // 校验总大小，避免超过 nginx/后端单请求限制
+    if (_imageList.isNotEmpty) {
+      var totalSize = 0;
+      for (final f in _imageList) {
+        totalSize += await f.length();
+      }
+      if (totalSize > GlobalConstants.uploadMaxSize) {
+        ToastUtils.showGlobalToast(
+          msg: '文件总大小不能超过${GlobalConstants.uploadMaxMB}MB',
+        );
+        return;
+      }
+    }
+    if (!mounted) return;
     setState(() => _isPublishing = true);
     try {
       // 构建可见用户JSON
@@ -109,21 +135,23 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
           _visibleUserIds.isNotEmpty) {
         visibleUsers = '[${_visibleUserIds.map((id) => '"$id"').join(',')}]';
       }
-      // 构建文件列表
-      final files = _imageList
-          .map((f) => MultipartFile.fromFileSync(f.path, filename: f.name))
-          .toList();
+      // 构建文件列表（异步读取，避免大图同步读盘阻塞 UI）
+      final files = await Future.wait(
+        _imageList.map((f) => MultipartFile.fromFile(f.path, filename: f.name)),
+      );
+      if (!mounted) return;
       await publishMomentsApi(
         content: _text.trim(),
         files: files,
         visibleType: _visibleType,
         visibleUsers: visibleUsers,
       );
+      if (!mounted) return;
       ToastUtils.showGlobalToast(msg: '发布成功');
       Navigator.pop(context);
     } catch (_) {
       // request.dart 已处理toast提示
-      setState(() => _isPublishing = false);
+      if (mounted) setState(() => _isPublishing = false);
     }
   }
 
@@ -183,7 +211,7 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
           _text = value;
         });
       },
-      maxLength: 50,
+      maxLength: 1000,
       maxLines: 3,
       focusNode: _focusNode,
       buildCounter:
@@ -216,14 +244,7 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
       key: key,
       onTap: () {
         _focusNode.unfocus();
-        showMyBottomSheet(context, [
-          SheetItem('从相册中选择图片', () {
-            _addImage(ImageSource.gallery);
-          }),
-          SheetItem('拍照', () {
-            _addImage(ImageSource.camera);
-          }),
-        ]);
+        showImageSourceSheet(context, _addImage);
       },
       child: Container(
         width: 100.w,
@@ -367,10 +388,7 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
     final result = await Navigator.pushNamed(
       context,
       RoutePath.contactSelect,
-      arguments: {
-        'multiSelect': true,
-        'selectedIds': _visibleUserIds,
-      },
+      arguments: {'multiSelect': true, 'selectedIds': _visibleUserIds},
     );
     if (result != null && result is List<String>) {
       setState(() {
@@ -398,7 +416,6 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
               setState(() {
                 _visibleType = option['value'];
               });
-              Navigator.pop(context);
             });
           }).toList(),
         );
@@ -467,7 +484,10 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
               children: List.generate(contacts.length, (index) {
                 final contact = contacts[index];
                 return Container(
-                  padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.w),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 10.w,
+                    vertical: 6.w,
+                  ),
                   decoration: BoxDecoration(
                     color: Color.fromRGBO(242, 242, 242, 1),
                     borderRadius: BorderRadius.circular(4.r),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:dio/dio.dart';
@@ -19,12 +20,12 @@ import 'package:zchat/common/icon.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/common/utils.dart';
 import 'package:zchat/common/voice_player.dart';
+import 'package:zchat/stores/token.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/pages/chat/widgets/video_preview.dart';
 import 'package:zchat/pages/contact/contact_select.dart';
 import 'package:zchat/pages/chat/chat_record_detail.dart';
-import 'package:zchat/stores/session.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/model/chat.dart';
 import 'package:zchat/model/enums/chat.dart';
@@ -46,25 +47,27 @@ List<ChatMessageRes>? parseChatRecordSnapshot(String? data) {
     for (var i = 0; i < messages.length; i++) {
       try {
         final map = messages[i] as Map<String, dynamic>;
-        result.add(ChatMessageRes(
-          // messageId用索引保证详情页内唯一(语音互斥/图片Hero tag依赖唯一id)
-          messageId: i,
-          sessionId: '',
-          messageType: (map['messageType'] as num?)?.toInt() ?? -1,
-          messageContent: map['messageContent'] ?? '',
-          sendUserId: map['sendUserId'] as String?,
-          sendUserNickname: map['sendUserNickname'] as String?,
-          sendTime: (map['sendTime'] as num?)?.toInt() ?? 0,
-          contactId: '',
-          contactName: '',
-          contactType: 0,
-          fileId: (map['fileId'] as num?)?.toInt(),
-          fileName: map['fileName'] as String?,
-          fileType: (map['fileType'] as num?)?.toInt(),
-          fileSize: (map['fileSize'] as num?)?.toInt(),
-          status: MessageStatusEnum.sent.status,
-          data: map['data'] as String?,
-        ));
+        result.add(
+          ChatMessageRes(
+            // messageId用索引保证详情页内唯一(语音互斥/图片Hero tag依赖唯一id)
+            messageId: i,
+            sessionId: '',
+            messageType: (map['messageType'] as num?)?.toInt() ?? -1,
+            messageContent: map['messageContent'] ?? '',
+            sendUserId: map['sendUserId'] as String?,
+            sendUserNickname: map['sendUserNickname'] as String?,
+            sendTime: (map['sendTime'] as num?)?.toInt() ?? 0,
+            contactId: '',
+            contactName: '',
+            contactType: 0,
+            fileId: (map['fileId'] as num?)?.toInt(),
+            fileName: map['fileName'] as String?,
+            fileType: (map['fileType'] as num?)?.toInt(),
+            fileSize: (map['fileSize'] as num?)?.toInt(),
+            status: MessageStatusEnum.sent.status,
+            data: map['data'] as String?,
+          ),
+        );
       } catch (_) {
         // 跳过坏条目
       }
@@ -129,6 +132,8 @@ class ChatMessage extends StatefulWidget {
   final VoidCallback? onMultiSelect;
   // 是否显示长按菜单(详情页传false)
   final bool showMenu;
+  // 撤回成功回调（由聊天页决定是否更新会话预览）
+  final void Function(ChatMessageRes message)? onRecalled;
 
   const ChatMessage({
     super.key,
@@ -141,6 +146,7 @@ class ChatMessage extends StatefulWidget {
     this.onSelectTap,
     this.onMultiSelect,
     this.showMenu = true,
+    this.onRecalled,
   });
 
   @override
@@ -150,9 +156,6 @@ class ChatMessage extends StatefulWidget {
 class _ChatMessageState extends State<ChatMessage> {
   // 用户信息store
   final _userController = Get.find<UserController>();
-
-  // 会话store
-  final sessionStore = Get.find<ChatSessionStore>();
 
   // 选中的文本
   String _selectedText = '';
@@ -191,8 +194,8 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 文本内容(机器人消息带markdown时用markdown渲染)
   Widget _buildTextContent(String msg) {
-    final isRobot = !_isSelf &&
-        widget.message.sendUserId == GlobalConstants.robotContactId;
+    final isRobot =
+        !_isSelf && widget.message.sendUserId == GlobalConstants.robotContactId;
     // 看起来是markdown的机器人消息才用markdown渲染, 纯文本保留长按菜单
     if (isRobot && _looksLikeMarkdown(msg)) {
       return _buildMarkdownMsg(msg);
@@ -363,9 +366,7 @@ class _ChatMessageState extends State<ChatMessage> {
     return _buildMsgLayout(
       child: GestureDetector(
         onTap: () {
-          unawaited(
-            VoicePlayer.instance.play(key: voiceKey, url: voiceUrl),
-          );
+          unawaited(VoicePlayer.instance.play(key: voiceKey, url: voiceUrl));
         },
         child: ValueListenableBuilder<String?>(
           valueListenable: VoicePlayer.instance.playingKey,
@@ -432,17 +433,26 @@ class _ChatMessageState extends State<ChatMessage> {
       onTap: () {
         showMyBottomSheet(context, [
           SheetItem('保存到本地', () async {
-            final dir = await getDownloadsDirectory();
-            final fileUrl = _getFileUrl(fileId, fileName);
-            final savePath = '${dir?.path ?? '/Downloads'}/zchat_app/$fileName';
-            await Dio().download(fileUrl, savePath);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('已保存到: $savePath'),
-                duration: const Duration(seconds: 2), // 显示时长
-              ),
-            );
-            Navigator.pop(context);
+            try {
+              final dir = await getDownloadsDirectory();
+              final fileUrl = _getFileUrl(fileId, fileName);
+              final safeName = safeDownloadFileName(fileName);
+              final saveDir = Directory('${dir?.path ?? '/Downloads'}/zchat_app');
+              await saveDir.create(recursive: true);
+              final savePath = '${saveDir.path}/$safeName';
+              await Dio().download(fileUrl, savePath);
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('已保存到: $savePath'),
+                  duration: const Duration(seconds: 2), // 显示时长
+                ),
+              );
+            } catch (_) {
+              if (mounted) {
+                ToastUtils.showGlobalToast(msg: '保存失败');
+              }
+            }
           }),
         ]);
       },
@@ -561,7 +571,7 @@ class _ChatMessageState extends State<ChatMessage> {
         fileUrl += fileName.substring(index);
       }
     }
-    return fileUrl;
+    return tokenManager.withToken(fileUrl);
   }
 
   // 构建图片消息
@@ -593,26 +603,40 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 保存到相册
   void _saveImageToGallery(String imageUrl) async {
-    // 检查相册权限
-    final status = await requestGalleryPermission();
-    if (status.isDenied) {
-      showPromptDialog(context, '没有权限, 请重试');
-      return;
+    try {
+      // 检查相册权限
+      final status = await requestGalleryPermission();
+      if (!status.isGranted) {
+        if (!mounted) return;
+        showPromptDialog(
+          context,
+          status.isPermanentlyDenied ? '请在系统设置中开启相册权限' : '没有权限, 请重试',
+        );
+        return;
+      }
+      if (!mounted) return;
+      Response<List<int>> response = await Dio().get(
+        imageUrl,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final data = response.data;
+      if (data == null) {
+        if (mounted) {
+          ToastUtils.showGlobalToast(msg: '图片获取失败');
+        }
+        return;
+      }
+      // 将 List<int> 转换为 Uint8List
+      Uint8List imageData = Uint8List.fromList(data);
+      // 保存到相册
+      await Gal.putImageBytes(imageData);
+      if (!mounted) return;
+      await ToastUtils.showGlobalToastAsync(msg: '已保存到系统相册');
+    } catch (_) {
+      if (mounted) {
+        ToastUtils.showGlobalToast(msg: '保存失败');
+      }
     }
-    Response<List<int>> response = await Dio().get(
-      imageUrl,
-      options: Options(responseType: ResponseType.bytes),
-    );
-    final data = response.data;
-    if (data == null) {
-      return ToastUtils.showGlobalToast(msg: '图片获取失败');
-    }
-    // 将 List<int> 转换为 Uint8List
-    Uint8List imageData = Uint8List.fromList(data);
-    // 保存到相册
-    await Gal.putImageBytes(imageData);
-    await ToastUtils.showGlobalToastAsync(msg: '已保存到系统相册');
-    Navigator.pop(context);
   }
 
   // 预览图片
@@ -627,11 +651,9 @@ class _ChatMessageState extends State<ChatMessage> {
               Navigator.pop(context);
             },
             onLongPress: () {
-              // 显示ActionSheet
+              // 显示ActionSheet（点击后由弹层自动关闭）
               showMyBottomSheet(context, [
-                SheetItem('保存到相册', () {
-                  _saveImageToGallery(imageUrl);
-                }),
+                SheetItem('保存到相册', () => _saveImageToGallery(imageUrl)),
               ]);
             },
             child: PhotoView(
@@ -664,9 +686,7 @@ class _ChatMessageState extends State<ChatMessage> {
   Widget _buildPersonCard() {
     PersonCardData contact;
     try {
-      contact = PersonCardData.fromJson(
-        jsonDecode(widget.message.data ?? ''),
-      );
+      contact = PersonCardData.fromJson(jsonDecode(widget.message.data ?? ''));
     } catch (_) {
       // 名片数据损坏时兜底
       return _buildTextMsg('[名片]');
@@ -787,9 +807,7 @@ class _ChatMessageState extends State<ChatMessage> {
             ],
           ),
         ),
-        color: _isSelf
-            ? const Color.fromRGBO(20, 134, 237, 1)
-            : Colors.white,
+        color: _isSelf ? const Color.fromRGBO(20, 134, 237, 1) : Colors.white,
       ),
     );
   }
@@ -861,21 +879,22 @@ class _ChatMessageState extends State<ChatMessage> {
       '是否要撤回该消息?',
       showCancel: true,
       onConfirm: () async {
-        await recallMessageApi(widget.message.messageId);
-        ToastUtils.showGlobalToast(
-          msg: '已撤回',
-          duration: Duration(milliseconds: 1500),
-        );
-        setState(() {
-          final message = widget.message;
-          message.status = MessageStatusEnum.recalled.status;
-          // 更新会话lastMessage
-          sessionStore.updateLastMessage(
-            message.sessionId,
-            '已撤回一条消息',
-            DateTime.now().millisecondsSinceEpoch,
+        try {
+          await recallMessageApi(widget.message.messageId);
+          if (!mounted) return;
+          ToastUtils.showGlobalToast(
+            msg: '已撤回',
+            duration: Duration(milliseconds: 1500),
           );
-        });
+          setState(() {
+            final message = widget.message;
+            message.status = MessageStatusEnum.recalled.status;
+            // 只有聊天页知道被撤回的是否是最新一条，交给回调判断是否改会话预览
+            widget.onRecalled?.call(message);
+          });
+        } catch (_) {
+          // request.dart 已弹提示
+        }
       },
     );
   }
@@ -910,9 +929,8 @@ class _ChatMessageState extends State<ChatMessage> {
           icon: Icons.copy,
           text: '复制',
           onTap: () async {
-            // 将选中的文本复制到剪贴板
+            // 将选中的文本复制到剪贴板（copyText 内部已弹“已复制”提示）
             await copyText(_selectedText);
-            ToastUtils.showGlobalToast(msg: '已复制');
             _hideContextMenu();
           },
         ),

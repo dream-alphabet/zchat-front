@@ -35,15 +35,16 @@
 ## Quick Start
 
 ```bash
-# 1. 修改后端地址（默认指向局域网开发机）
-#    front/lib/common/constants.dart 中：
-#    static const host = '192.168.2.103';  ← 改成你的后端 IP 或域名
+# 1. 后端地址通过 dart-define 覆盖（默认 192.168.1.151，默认 HTTPS/WSS）
+#    flutter run --dart-define=ZCHAT_HOST=192.168.x.x
+#    本地临时用 HTTP 调试需后端无证书且显式放行：
+#    flutter run --dart-define=ZCHAT_HOST=192.168.x.x --dart-define=ZCHAT_SCHEME=http --dart-define=ZCHAT_WS_SCHEME=ws
 
 # 2. 拉取依赖
 flutter pub get
 
 # 3. 运行（Android 真机/模拟器）
-flutter run
+flutter run --dart-define=ZCHAT_HOST=192.168.x.x
 ```
 
 首次使用请在 App 内注册账号（邮箱 + 昵称 + 密码，含图形验证码），注册需后端在线。
@@ -71,6 +72,6 @@ lib/
 - **iOS 未经过真机测试**：当前只在 Android 真机上验证过。iOS 构建需 macOS + Xcode + CocoaPods，`Info.plist` 的权限描述（相机/麦克风/相册）已配置，但未经真机验证，如遇问题请提 issue。
 - **应用包名**：`code.dream.zchat`（Android applicationId / iOS bundle id）
 - **发布签名**：Android release 构建默认使用 debug 签名，正式发布前请在 `android/app/build.gradle.kts` 配置正式签名。
-- **网络**：开发环境使用明文 HTTP/WS（`usesCleartextTraffic` / ATS 已放开），生产环境请配置 HTTPS/WSS。
+- **网络**：默认使用 HTTPS/WSS，Android 禁止明文流量；自签证书 CA 已内置在 `lib/assets/certs/zchat_ca.pem`，后端证书 SAN 必须包含所用 IP/域名，否则需重新签发并同步该文件与 `android/app/src/main/res/raw/zchat_ca.crt`。
 - **音视频通话**：需要可公网访问的 TURN 服务器（见后端部署说明），否则仅局域网内可通话。
 - **图片内存**：消息列表图片按显示尺寸解码（cacheWidth），避免大图全分辨率加载。

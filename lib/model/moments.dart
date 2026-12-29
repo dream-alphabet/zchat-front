@@ -1,4 +1,5 @@
 import 'package:zchat/common/constants.dart';
+import 'package:zchat/stores/token.dart';
 
 // 朋友圈动态媒体
 class MomentsMediaItem {
@@ -27,8 +28,15 @@ class MomentsMediaItem {
     final ext = fileName.contains('.')
         ? fileName.substring(fileName.lastIndexOf('.'))
         : '';
-    return '${GlobalConstants.fileUrl}/moments/$fileId$ext';
+    return tokenManager.withToken(
+      '${GlobalConstants.fileUrl}/moments/$fileId$ext',
+    );
   }
+
+  // 视频封面由后端生成在 moments/{fileId}_cover.jpg
+  String get coverUrl => tokenManager.withToken(
+    '${GlobalConstants.fileUrl}/moments/${fileId}_cover.jpg',
+  );
 }
 
 // 点赞用户
@@ -85,6 +93,25 @@ class MomentsCommentItem {
   }
 }
 
+// 收集某条评论及其所有后代评论 id，用于删除父评论时同步清理本地状态
+Set<int> collectCommentSubtreeIds(
+  Iterable<MomentsCommentItem> comments,
+  int rootId,
+) {
+  final ids = <int>{rootId};
+  var changed = true;
+  while (changed) {
+    changed = false;
+    for (final comment in comments) {
+      final parentId = comment.parentId;
+      if (parentId != null && ids.contains(parentId) && ids.add(comment.id)) {
+        changed = true;
+      }
+    }
+  }
+  return ids;
+}
+
 // 朋友圈动态
 class MomentsPostItem {
   int postId;
@@ -96,7 +123,9 @@ class MomentsPostItem {
   bool liked;
   List<MomentsMediaItem> mediaList;
   List<MomentsLikeItem> likeList;
+  int likeCount;
   List<MomentsCommentItem> commentList;
+  int commentCount;
 
   MomentsPostItem({
     required this.postId,
@@ -108,7 +137,9 @@ class MomentsPostItem {
     required this.liked,
     required this.mediaList,
     required this.likeList,
+    this.likeCount = 0,
     required this.commentList,
+    this.commentCount = 0,
   });
 
   factory MomentsPostItem.fromJson(Map<String, dynamic> json) {
@@ -120,18 +151,29 @@ class MomentsPostItem {
       visibleType: json['visibleType'] ?? 0,
       createTime: json['createTime'] ?? '',
       liked: json['liked'] ?? false,
-      mediaList: (json['mediaList'] as List<dynamic>?)
+      mediaList:
+          (json['mediaList'] as List<dynamic>?)
               ?.map((e) => MomentsMediaItem.fromJson(e))
               .toList() ??
           [],
-      likeList: (json['likeList'] as List<dynamic>?)
+      likeList:
+          (json['likeList'] as List<dynamic>?)
               ?.map((e) => MomentsLikeItem.fromJson(e))
               .toList() ??
           [],
-      commentList: (json['commentList'] as List<dynamic>?)
+      likeCount:
+          (json['likeCount'] as num?)?.toInt() ??
+          (json['likeList'] as List<dynamic>?)?.length ??
+          0,
+      commentList:
+          (json['commentList'] as List<dynamic>?)
               ?.map((e) => MomentsCommentItem.fromJson(e))
               .toList() ??
           [],
+      commentCount:
+          (json['commentCount'] as num?)?.toInt() ??
+          (json['commentList'] as List<dynamic>?)?.length ??
+          0,
     );
   }
 }

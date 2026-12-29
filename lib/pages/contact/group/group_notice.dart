@@ -46,19 +46,26 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
     });
   }
 
+  bool _isSaving = false;
+
   // 修改群公告
   void _updateGroupNotice() async {
+    if (_isSaving) return;
     final newNotice = _groupNoticeController.text.trim();
-    if (newNotice.isEmpty) {
-      ToastUtils.showGlobalToast(msg: '群公告不能为空');
-      return;
+    _isSaving = true;
+    try {
+      await updateGroupApi(
+        _group!.groupId,
+        UpdateGroupReq(groupNotice: newNotice),
+      );
+      ToastUtils.showGlobalToast(msg: '修改成功');
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
     }
-    await updateGroupApi(
-      _group!.groupId,
-      UpdateGroupReq(groupName: '', groupNotice: newNotice),
-    );
-    ToastUtils.showGlobalToast(msg: '修改成功');
-    Navigator.pop(context);
   }
 
   // 构建提示
@@ -83,7 +90,7 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
       child: TextField(
         controller: _groupNoticeController,
         textInputAction: .done,
-        maxLength: 200,
+        maxLength: 500,
         maxLines: 5,
         decoration: InputDecoration(
           hintText: '请输入群公告',

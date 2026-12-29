@@ -42,3 +42,9 @@ Future<void> updateUserAvatarApi(UpdateAvatarReq data) async {
 Future<UserInfo> updateUserInfoApi(UpdateUserInfoReq data) async {
   return UserInfo.fromJson((await request.post(Api.updateUserInfo, data: data.toJson())));
 }
+
+// 获取 TURN 短期凭证（用于音视频通话中继鉴权）
+Future<Map<String, dynamic>> getTurnCredentialsApi() async {
+  final data = await request.get(Api.turnCredentials);
+  return Map<String, dynamic>.from(data as Map);
+}

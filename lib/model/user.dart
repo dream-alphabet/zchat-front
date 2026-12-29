@@ -73,7 +73,6 @@ class UserInfo {
   String userId;
   String email;
   String nickname;
-  String password;
   int joinType;
   int? gender;
   String? personDesc;
@@ -85,7 +84,6 @@ class UserInfo {
     required this.userId,
     required this.email,
     required this.nickname,
-    required this.password,
     required this.joinType,
     required this.gender,
     required this.personDesc,
@@ -98,7 +96,6 @@ class UserInfo {
     userId: json["userId"],
     email: json["email"],
     nickname: json["nickname"],
-    password: json["password"],
     joinType: json["joinType"],
     gender: json["gender"],
     personDesc: json["personDesc"],
@@ -111,7 +108,6 @@ class UserInfo {
     "userId": userId,
     "email": email,
     "nickname": nickname,
-    "password": password,
     "joinType": joinType,
     "gender": gender,
     "personDesc": personDesc,

@@ -29,9 +29,6 @@ class _GroupRemarkPageState extends State<GroupRemarkPage> {
   // 备注
   String _remark = '';
 
-  // 备注是否为空
-  bool get _isRemarkEmpty => _remark.trim().isEmpty;
-
   // 联系人store
   final _userContactController = Get.find<UserContactController>();
 
@@ -62,21 +59,27 @@ class _GroupRemarkPageState extends State<GroupRemarkPage> {
   }
 
   // 更新备注
+  bool _isSaving = false;
+
   void _updateRemark() async {
-    // 备注为空
-    if (_isRemarkEmpty) {
-      ToastUtils.showGlobalToast(msg: '备注不能为空');
-      return;
+    if (_isSaving) return;
+    _isSaving = true;
+    try {
+      await updateContactSettingApi(
+        UpdateContactSettingReq(contactId: _groupId, remark: _remark),
+      );
+      if (!mounted) return;
+      // 修改本地store remark
+      _userContactController.updateContact(_groupId, remark: _remark);
+      _sessionStore.updateRemark(_remark, contactId: _groupId);
+      ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
+        if (mounted) Navigator.pop(context);
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
     }
-    await updateContactSettingApi(
-      UpdateContactSettingReq(contactId: _groupId, remark: _remark),
-    );
-    // 修改本地store remark
-    _userContactController.updateContact(_groupId, remark: _remark);
-    _sessionStore.updateRemark(_remark, contactId: _groupId);
-    ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
-      Navigator.pop(context);
-    });
   }
 
   // 构建提示

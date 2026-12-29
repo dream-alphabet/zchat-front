@@ -49,22 +49,38 @@ class _FriendAuthorityPageState extends State<FriendAuthorityPage> {
       return;
     }
     // 联系人store没有，从接口获取
-    final contactInfo = await getContactInfoApi(_contactId);
-    if (contactInfo?.permission != null) {
-      _permission = contactInfo!.permission!;
-      setState(() {});
+    try {
+      final contactInfo = await getContactInfoApi(_contactId);
+      if (!mounted) return;
+      if (contactInfo?.permission != null) {
+        _permission = contactInfo!.permission!;
+        setState(() {});
+      }
+    } catch (_) {
+      // request.dart 已弹提示
     }
   }
 
   // 更新权限
+  bool _isSaving = false;
+
   void _updatePermission(int permission) async {
-    setState(() => _permission = permission);
-    await updateContactSettingApi(
-      UpdateContactSettingReq(contactId: _contactId, permission: permission),
-    );
-    // 更新本地store
-    _userContactController.updateContact(_contactId, permission: permission);
-    ToastUtils.showGlobalToast(msg: '设置成功');
+    if (_isSaving) return;
+    _isSaving = true;
+    try {
+      await updateContactSettingApi(
+        UpdateContactSettingReq(contactId: _contactId, permission: permission),
+      );
+      if (!mounted) return;
+      setState(() => _permission = permission);
+      // 更新本地store
+      _userContactController.updateContact(_contactId, permission: permission);
+      ToastUtils.showGlobalToast(msg: '设置成功');
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
+    }
   }
 
   // 权限选项行

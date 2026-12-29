@@ -27,16 +27,21 @@ class _SearchContactPageState extends State<SearchContactPage> {
     if (_searchText.isEmpty) {
       return ToastUtils.showGlobalToast(msg: '搜索内容不能为空');
     }
-    // 搜索
-    final exists = await searchContactExistApi(_searchText);
-    if (!exists) {
-      return ToastUtils.showGlobalToast(msg: '用户/群组不存在');
+    try {
+      // 搜索
+      final exists = await searchContactExistApi(_searchText);
+      if (!mounted) return;
+      if (!exists) {
+        return ToastUtils.showGlobalToast(msg: '用户/群组不存在');
+      }
+      Navigator.pushNamed(
+        context,
+        RoutePath.contactInfo,
+        arguments: {'contactId': _searchText},
+      );
+    } catch (_) {
+      // request.dart 已弹提示
     }
-    Navigator.pushNamed(
-      context,
-      RoutePath.contactInfo,
-      arguments: {'contactId': _searchText},
-    );
   }
 
   // 搜索框

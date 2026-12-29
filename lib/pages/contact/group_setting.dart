@@ -84,10 +84,16 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
 
   // 获取群聊设置信息
   void _getGroupSettings() async {
-    final res = await getGroupSettingsApi(_groupId);
-    _memberList = res.members;
-    _group = res.group;
-    setState(() {});
+    try {
+      final res = await getGroupSettingsApi(_groupId);
+      if (!mounted) return;
+      setState(() {
+        _memberList = res.members;
+        _group = res.group;
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    }
   }
 
   // 发送群聊卡片
@@ -95,22 +101,26 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
     UserContactRes receiver,
     PersonCardData groupInfo,
   ) async {
-    // 发送消息
-    final msg = await sendMessageApi(
-      SendMsgReq(
-        contactId: receiver.contactId,
-        contactType: UserContactTypeEnum.user,
-        messageType: MessageTypeEnum.personCard.type,
-        messageContent: MessageTypeEnum.personCard.messageContent,
-        data: jsonEncode(groupInfo.toJson()),
-      ),
-    );
-    // 更新会话的lastMessage和lastReceiveTime
-    _sessionStore.updateLastMessage(
-      msg.sessionId,
-      MessageTypeEnum.personCard.messageContent,
-      msg.sendTime,
-    );
+    try {
+      // 发送消息
+      final msg = await sendMessageApi(
+        SendMsgReq(
+          contactId: receiver.contactId,
+          contactType: UserContactTypeEnum.user,
+          messageType: MessageTypeEnum.personCard.type,
+          messageContent: MessageTypeEnum.personCard.messageContent,
+          data: jsonEncode(groupInfo.toJson()),
+        ),
+      );
+      // 更新会话的lastMessage和lastReceiveTime
+      _sessionStore.updateLastMessage(
+        msg.sessionId,
+        MessageTypeEnum.personCard.messageContent,
+        msg.sendTime,
+      );
+    } catch (_) {
+      // request.dart 已弹提示
+    }
   }
 
   // 邀请好友加入群聊(发送群聊卡片)
@@ -160,11 +170,11 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
     if (contact == null) {
       return;
     }
-    // 前往联系人信息页面
+    // 前往联系人信息页面（群成员记录里 userId 才是成员 id，contactId 是群 id）
     Navigator.pushNamed(
       context,
       RoutePath.contactInfo,
-      arguments: {'contactId': contact.contactId},
+      arguments: {'contactId': contact.userId},
     );
   }
 
@@ -213,7 +223,10 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
   }
 
   // 解散/退出群聊
+  bool _isOperatingGroup = false;
+
   void _dissolveOrExitGroup() async {
+    if (_isOperatingGroup) return;
     // 弹出确认框
     final confirm = await showPromptDialog(
       context,
@@ -224,21 +237,30 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
     if (confirm == null || !confirm) {
       return;
     }
-    if (isGroupOwner) {
-      await dissolveGroupApi(_groupId);
-      ToastUtils.showGlobalToast(msg: '群聊已解散');
-      // 删除联系人列表和会话列表中的群聊
-      _sessionStore.delSession(_groupId);
-      _userContactController.delGroup(_groupId);
-      // 返回上一页并告知群聊已解散
-      Navigator.pop(context, UserContactStatusEnum.delete);
-    } else {
-      await delContactApi(_groupId, UserContactTypeEnum.group);
-      ToastUtils.showGlobalToast(msg: '退出成功');
-      // 删除联系人和会话
-      _userContactController.delGroup(_groupId);
-      _sessionStore.delSession(_groupId);
-      Navigator.pop(context, UserContactStatusEnum.delete);
+    _isOperatingGroup = true;
+    try {
+      if (isGroupOwner) {
+        await dissolveGroupApi(_groupId);
+        if (!mounted) return;
+        ToastUtils.showGlobalToast(msg: '群聊已解散');
+        // 删除联系人列表和会话列表中的群聊
+        _sessionStore.delSession(_groupId);
+        _userContactController.delGroup(_groupId);
+        // 返回上一页并告知群聊已解散
+        Navigator.pop(context, UserContactStatusEnum.delete);
+      } else {
+        await delContactApi(_groupId, UserContactTypeEnum.group);
+        if (!mounted) return;
+        ToastUtils.showGlobalToast(msg: '退出成功');
+        // 删除联系人和会话
+        _userContactController.delGroup(_groupId);
+        _sessionStore.delSession(_groupId);
+        Navigator.pop(context, UserContactStatusEnum.delete);
+      }
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isOperatingGroup = false;
     }
   }
 
@@ -252,12 +274,15 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
         mainAxisAlignment: .spaceAround,
         crossAxisAlignment: .start,
         children: List.generate(5, (index) {
+          final memberIndex = startIndex + index;
+          // 成员超过 24 人时只展示前 24 人，并保留 + 号邀请入口
+          final visibleCount = min(_memberList.length, 24);
           // 索引越界，使用SizedBox占位
-          if (startIndex + index > _memberList.length) {
+          if (memberIndex > visibleCount) {
             return SizedBox(width: 45.w);
           }
           // 末尾追加的+号
-          if (startIndex + index == _memberList.length) {
+          if (memberIndex == visibleCount) {
             return GestureDetector(
               onTap: _inviteFriend,
               child: Container(
@@ -288,7 +313,7 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
               Navigator.pushNamed(
                 context,
                 RoutePath.contactInfo,
-                arguments: {'contactId': _memberList[index].contactId},
+                arguments: {'contactId': _memberList[memberIndex].userId},
               );
             },
             child: SizedBox(
@@ -298,12 +323,12 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
                 mainAxisAlignment: .spaceBetween,
                 children: [
                   ContactAvatar(
-                    contactId: _memberList[index].contactId,
+                    contactId: _memberList[memberIndex].userId,
                     shape: .rectangle,
                     size: 45,
                   ),
                   Text(
-                    _memberList[index].contactName,
+                    _memberList[memberIndex].contactName,
                     style: TextStyle(
                       fontSize: 14.sp,
                       color: Colors.black,
@@ -399,43 +424,56 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
       width: double.infinity,
       color: Colors.white,
       child: Column(
-        children: List.generate(
-          functionList.length,
-          (index) {
-            final (item, path) = functionList[index];
-            return _buildListItem(
-              onTap: () {
-                // 群聊名称只有群主可以修改
-                if (path == RoutePath.groupName && !isGroupOwner) {
-                  showPromptDialog(context, '只有群主才可以修改', confirmText: '知道了');
-                  return;
-                }
-                Navigator.pushNamed(
-                  context,
-                  path,
-                  arguments: {'group': _group, 'groupId': _groupId},
-                );
-              },
-              showBorder: index < functionList.length - 1,
-              child: item,
-            );
-          },
-        ),
+        children: List.generate(functionList.length, (index) {
+          final (item, path) = functionList[index];
+          return _buildListItem(
+            onTap: () async {
+              // 群聊名称只有群主可以修改
+              if (path == RoutePath.groupName && !isGroupOwner) {
+                showPromptDialog(context, '只有群主才可以修改', confirmText: '知道了');
+                return;
+              }
+              await Navigator.pushNamed(
+                context,
+                path,
+                arguments: {'group': _group, 'groupId': _groupId},
+              );
+              if (!mounted) return;
+              // 子页修改成功后重新拉取，刷新群名称/群公告并避免再次预填旧值
+              if (path == RoutePath.groupName || path == RoutePath.groupNotice) {
+                _getGroupSettings();
+              }
+            },
+            showBorder: index < functionList.length - 1,
+            child: item,
+          );
+        }),
       ),
     );
   }
 
   // 切换消息免打扰
+  bool _isSavingDisturb = false;
+
   void _toggleDisturb(bool value) async {
+    if (_isSavingDisturb) return;
+    _isSavingDisturb = true;
     final disturb = value ? DisturbStatusEnum.open : DisturbStatusEnum.close;
-    await updateContactSettingApi(
-      UpdateContactSettingReq(contactId: _groupId, disturb: disturb),
-    );
-    // 更新本地store
-    _userContactController.updateContact(_groupId, disturb: disturb);
-    // 同步会话列表的免打扰状态(用于红点角标)
-    _sessionStore.updateDisturb(_groupId, disturb);
-    setState(() {});
+    try {
+      await updateContactSettingApi(
+        UpdateContactSettingReq(contactId: _groupId, disturb: disturb),
+      );
+      if (!mounted) return;
+      // 更新本地store
+      _userContactController.updateContact(_groupId, disturb: disturb);
+      // 同步会话列表的免打扰状态(用于红点角标)
+      _sessionStore.updateDisturb(_groupId, disturb);
+      setState(() {});
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSavingDisturb = false;
+    }
   }
 
   // 消息免打扰

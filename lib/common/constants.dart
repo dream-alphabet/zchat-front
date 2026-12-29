@@ -1,13 +1,25 @@
 // 全局常量类
 class GlobalConstants {
-  // 主机地址
-  static const host = '192.168.10.6';
+  // 主机地址（构建时可通过 --dart-define=ZCHAT_HOST=x.x.x.x 覆盖）
+  static const host = String.fromEnvironment(
+    'ZCHAT_HOST',
+    defaultValue: '192.168.1.151',
+  );
+  // 传输协议：默认 HTTPS/WSS，本地调试可传 --dart-define=ZCHAT_SCHEME=http
+  static const scheme = String.fromEnvironment(
+    'ZCHAT_SCHEME',
+    defaultValue: 'https',
+  );
+  static const wsScheme = String.fromEnvironment(
+    'ZCHAT_WS_SCHEME',
+    defaultValue: 'wss',
+  );
   // api请求基础地址
-  static const baseUrl = 'http://$host/api';
+  static const baseUrl = '$scheme://$host/api';
   // ws连接地址
-  static const wsUrl = 'ws://$host/ws';
+  static const wsUrl = '$wsScheme://$host/ws';
   // 文件访问基础地址
-  static const fileUrl = 'http://$host/files';
+  static const fileUrl = '$scheme://$host/files';
   // 头像文件访问地址
   static const avatarUrl = '$fileUrl/avatar';
   // 消息文件访问地址
@@ -31,6 +43,12 @@ class GlobalConstants {
   // 其余文件不能大于100MB
   static const fileMaxMB = 100;
   static const fileMaxSize = fileMaxMB * 1000 * 1000;
+  // 头像/群封面/朋友圈背景上限（与后端 FileTools.saveAvatar 的 5MB 保持一致）
+  static const avatarMaxMB = 5;
+  static const avatarMaxSize = avatarMaxMB * 1000 * 1000;
+  // 单次请求总上传上限（低于 nginx/后端 120MB 限制，留出 multipart 开销）
+  static const uploadMaxMB = 115;
+  static const uploadMaxSize = uploadMaxMB * 1000 * 1000;
   // 支持的媒体格式
   // 图片格式
   static const imageFormats = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
@@ -51,6 +69,7 @@ class Api {
   static const getUserInfo = '/user/userInfo';
   static const updateUserAvatar = '/user/updateAvatar';
   static const updateUserInfo = '/user/updateInfo';
+  static const turnCredentials = '/user/turnCredentials';
   static const searchContactExist = '/contact/searchExist';
   static const getContactInfo = '/contact/contactInfo';
   static const sendContactApply = '/contact/sendApply';

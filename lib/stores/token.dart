@@ -32,6 +32,13 @@ class TokenManager {
   void removeToken() {
     _instance?.remove(_tokenKey);
   }
+
+  // 给文件访问地址拼上登录 token（/files 已改为鉴权访问）
+  String withToken(String url) {
+    final token = getToken();
+    if (token.isEmpty) return url;
+    return url.contains('?') ? '$url&token=$token' : '$url?token=$token';
+  }
 }
 
 // 只有一个实例

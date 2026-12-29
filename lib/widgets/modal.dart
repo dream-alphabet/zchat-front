@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/ink_click.dart';
@@ -169,7 +170,7 @@ Future<bool?> showSendConfirmModal(
   );
 }
 
-// 弹出底部列表选择
+// 弹出底部列表选择；点击任一项先关闭弹层再执行回调，调用方无需手动 pop
 void showMyBottomSheet(BuildContext context, List<SheetItem> items) {
   // 显示BottomSheet
   showModalBottomSheet(
@@ -188,14 +189,10 @@ void showMyBottomSheet(BuildContext context, List<SheetItem> items) {
             children: [
               ...List.generate(
                 items.length,
-                (index) => _buildSheetItem(items[index]),
+                (index) => _buildSheetItem(ctx, items[index]),
               ),
               SizedBox(height: 10.w),
-              _buildSheetItem(
-                SheetItem('取消', () {
-                  Navigator.pop(context);
-                }),
-              ),
+              _buildSheetItem(ctx, SheetItem('取消', () {})),
             ],
           ),
         ),
@@ -204,10 +201,25 @@ void showMyBottomSheet(BuildContext context, List<SheetItem> items) {
   );
 }
 
+// 弹出选择图片来源菜单（相册/拍照），选中后回调
+void showImageSourceSheet(
+  BuildContext context,
+  void Function(ImageSource source) onPick,
+) {
+  showMyBottomSheet(context, [
+    SheetItem('从相册中选择图片', () => onPick(ImageSource.gallery)),
+    SheetItem('拍照', () => onPick(ImageSource.camera)),
+  ]);
+}
+
 // 构建弹窗列表项
-Widget _buildSheetItem(SheetItem item) {
+Widget _buildSheetItem(BuildContext sheetContext, SheetItem item) {
   return InkClick(
-    onTap: item.onTap,
+    onTap: () {
+      // 先关闭弹层，避免异步操作或异常路径残留，也避免调用方手动 pop 误关页面
+      Navigator.pop(sheetContext);
+      item.onTap();
+    },
     backgroundColor: Colors.white,
     child: Container(
       width: double.infinity,

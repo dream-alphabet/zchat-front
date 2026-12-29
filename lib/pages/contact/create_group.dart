@@ -40,90 +40,96 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
 
   // 用户选择的群封面
   File? _cover;
+  // 是否正在创建
+  bool _isCreating = false;
 
   // 创建群聊
   void _create() async {
+    if (_isCreating) return;
     // 群名称
     final groupName = _groupNameController.text.trim();
     // 群名称不能为空
     if (groupName.isEmpty) {
       return ToastUtils.showGlobalToast(msg: '群名称不能为空');
     }
-    MultipartFile? cover;
-    // 如果上传了群封面，校验大小
-    if (_cover != null) {
-      // 文件大小
-      final fileSize = await _cover!.length();
-      // 校验文件大小
-      if (fileSize > GlobalConstants.imageMaxSize) {
-        return ToastUtils.showGlobalToast(
-          msg: '群封面不能大于${GlobalConstants.imageMaxMB}MB',
-        );
+    _isCreating = true;
+    try {
+      MultipartFile? cover;
+      // 如果上传了群封面，校验大小
+      if (_cover != null) {
+        // 文件大小
+        final fileSize = await _cover!.length();
+        // 校验文件大小
+        if (fileSize > GlobalConstants.avatarMaxSize) {
+          ToastUtils.showGlobalToast(
+            msg: '群封面不能大于${GlobalConstants.avatarMaxMB}MB',
+          );
+          return;
+        }
+        // 封装multipart
+        cover = await MultipartFile.fromFile(_cover!.path);
       }
-      // 封装multipart
-      cover = await MultipartFile.fromFile(_cover!.path);
+      // 群公告
+      final groupNotice = _groupNoticeController.text.trim();
+      await createGroupApi(
+        CreateGroupReq(
+          groupName: groupName,
+          groupNotice: groupNotice,
+          cover: cover,
+        ),
+      );
+      await ToastUtils.showGlobalToastAsync(msg: '创建成功');
+      if (!mounted) return;
+      Navigator.pop(context);
+      // 更新会话和群聊列表
+      await _userContactController.getGroupList();
+      await _chatSessionStore.getSessionList();
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isCreating = false;
     }
-    // 群公告
-    final groupNotice = _groupNoticeController.text.trim();
-    await createGroupApi(
-      CreateGroupReq(
-        groupName: groupName,
-        groupNotice: groupNotice,
-        cover: cover,
-      ),
-    );
-    await ToastUtils.showGlobalToastAsync(msg: '创建成功');
-    Navigator.pop(context);
-    // 更新会话和群聊列表
-    await _userContactController.getGroupList();
-    await _chatSessionStore.getSessionList();
   }
 
   // 修改群封面
-  void _updateCover(ImageSource source) async {
-    // 选择图片
-    final picker = ImagePicker();
-    final image = await picker.pickImage(source: source);
-    // 非空判断
-    if (image == null) {
+  Future<void> _updateCover(ImageSource source) async {
+    final XFile? image;
+    try {
+      image = await ImagePicker().pickImage(source: source);
+    } catch (_) {
+      ToastUtils.showGlobalToast(msg: '选择图片失败');
       return;
     }
-    // 让用户可以开始裁切图片
-    final croppedFile = await ImageCropper().cropImage(
-      sourcePath: image.path,
-      // 裁切页面设置
-      uiSettings: [
-        AndroidUiSettings(
-          toolbarTitle: '裁剪图片',
-          toolbarColor: Colors.black,
-          toolbarWidgetColor: Colors.white,
-          initAspectRatio: CropAspectRatioPreset.original,
-          lockAspectRatio: true,
-        ),
-        IOSUiSettings(title: '裁剪图片'),
-      ],
-    );
-    // 裁切失败
-    if (croppedFile == null) {
+    if (image == null || !mounted) return;
+    final CroppedFile? croppedFile;
+    try {
+      croppedFile = await ImageCropper().cropImage(
+        sourcePath: image.path,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: '裁剪图片',
+            toolbarColor: Colors.black,
+            toolbarWidgetColor: Colors.white,
+            initAspectRatio: CropAspectRatioPreset.original,
+            lockAspectRatio: true,
+          ),
+          IOSUiSettings(title: '裁剪图片'),
+        ],
+      );
+    } catch (_) {
+      ToastUtils.showGlobalToast(msg: '裁剪图片失败');
       return;
     }
+    if (croppedFile == null || !mounted) return;
+    final cover = File(croppedFile.path);
     setState(() {
-      // 设置新的封面
-      _cover = File(croppedFile.path);
-      Navigator.pop(context);
+      _cover = cover;
     });
   }
 
   // 显示修改群封面sheet
   void _showUpdateSheet() {
-    showMyBottomSheet(context, [
-      SheetItem('从相册中选择图片', () {
-        _updateCover(ImageSource.gallery);
-      }),
-      SheetItem('拍照', () {
-        _updateCover(ImageSource.camera);
-      }),
-    ]);
+    showImageSourceSheet(context, _updateCover);
   }
 
   // 群封面
@@ -198,7 +204,7 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
             controller: _groupNameController,
             textInputAction: TextInputAction.done,
             style: TextStyle(color: Colors.black, fontSize: 16.sp),
-            maxLength: 20,
+            maxLength: 50,
             maxLines: 1,
             // 去掉计数文本
             buildCounter:
@@ -251,7 +257,7 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
             controller: _groupNoticeController,
             textInputAction: TextInputAction.done,
             style: TextStyle(color: Colors.black, fontSize: 16.sp),
-            maxLength: 50,
+            maxLength: 500,
             maxLines: 3,
             // 去掉计数文本
             buildCounter:

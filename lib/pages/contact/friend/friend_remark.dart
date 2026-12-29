@@ -24,9 +24,6 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
   // 备注
   String _remark = '';
 
-  // 备注是否为空
-  bool get _isRemarkEmpty => _remark.trim().isEmpty;
-
   // 联系人id
   String _contactId = '';
 
@@ -57,20 +54,27 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
   }
 
   // 更新备注
+  bool _isSaving = false;
+
   void _updateRemark() async {
-    // 备注为空
-    if (_isRemarkEmpty) {
-      return;
+    if (_isSaving) return;
+    _isSaving = true;
+    try {
+      await updateContactSettingApi(
+        UpdateContactSettingReq(contactId: _contactId, remark: _remark),
+      );
+      if (!mounted) return;
+      // 修改本地store remark
+      _userContactController.updateContact(_contactId, remark: _remark);
+      _sessionStore.updateRemark(_remark, contactId: _contactId);
+      ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
+        if (mounted) Navigator.pop(context);
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
     }
-    await updateContactSettingApi(
-      UpdateContactSettingReq(contactId: _contactId, remark: _remark),
-    );
-    // 修改本地store remark
-    _userContactController.updateContact(_contactId, remark: _remark);
-    _sessionStore.updateRemark(_remark, contactId: _contactId);
-    ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
-      Navigator.pop(context);
-    });
   }
 
   // 构建顶部按钮
@@ -90,19 +94,13 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
             onTap: _updateRemark,
             child: Container(
               decoration: BoxDecoration(
-                color: _isRemarkEmpty
-                    ? Color.fromRGBO(242, 242, 242, 1)
-                    : Color.fromRGBO(20, 134, 237, 1),
+                color: Color.fromRGBO(20, 134, 237, 1),
                 borderRadius: .circular(8.r),
               ),
               padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.w),
               child: Text(
                 '完成',
-                style: TextStyle(
-                  color: _isRemarkEmpty
-                      ? Color.fromRGBO(207, 207, 207, 1)
-                      : Colors.white,
-                ),
+                style: TextStyle(color: Colors.white),
               ),
             ),
           ),

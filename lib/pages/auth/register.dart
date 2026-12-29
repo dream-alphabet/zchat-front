@@ -38,13 +38,18 @@ class _RegisterPageState extends State<RegisterPage> {
     _getCaptcha();
   }
 
-  // 获取图形验证码
+  // 获取图形验证码（限流/网络失败时 request.dart 已弹提示，这里避免未捕获异常）
   Future<void> _getCaptcha() async {
-    final res = await getCaptchaApi();
-    setState(() {
-      _captcha = res.captcha;
-      _captchaKey = res.captchaKey;
-    });
+    try {
+      final res = await getCaptchaApi();
+      if (!mounted) return;
+      setState(() {
+        _captcha = res.captcha;
+        _captchaKey = res.captchaKey;
+      });
+    } catch (_) {
+      // 保留当前验证码状态，用户可点击验证码图片重试
+    }
   }
 
   // 构建图形验证码输入框

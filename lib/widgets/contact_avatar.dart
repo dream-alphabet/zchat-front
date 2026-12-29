@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:zchat/common/constants.dart';
+import 'package:zchat/stores/token.dart';
 
 // 头像修改全局监听
 class AvatarGlobal {
@@ -15,8 +16,15 @@ class AvatarGlobal {
   }
 
   static Future<void> refresh(String contactId) async {
-    await NetworkImage('${GlobalConstants.avatarUrl}/$contactId.jpg').evict();
+    await NetworkImage(
+      tokenManager.withToken('${GlobalConstants.avatarUrl}/$contactId.jpg'),
+    ).evict();
     getNotifier(contactId).value++; // 触发监听
+  }
+
+  // 退出登录时清理，避免版本监听表随历史联系人持续增长
+  static void clear() {
+    _versionNotifiers.clear();
   }
 }
 
@@ -47,7 +55,9 @@ class ContactAvatar extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: Image.network(
-            '${GlobalConstants.avatarUrl}/$contactId.jpg',
+            tokenManager.withToken(
+              '${GlobalConstants.avatarUrl}/$contactId.jpg',
+            ),
             key: ValueKey('avatar_$contactId$version'),
             width: size.w,
             height: size.w,

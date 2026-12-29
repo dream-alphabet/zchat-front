@@ -37,7 +37,7 @@ Future<PageRes> getContactApplyListApi(ApplyListReq req) async {
 
 // 处理联系人申请
 Future<void> handleApplyApi(HandleApplyReq req) {
-  return request.get(Api.handleApply, params: req.toMap());
+  return request.post(Api.handleApply, data: req.toMap());
 }
 
 // 获取联系人列表
@@ -64,9 +64,10 @@ Future<List<UserContactRes>> searchContactApi(SearchContactReq req) async {
 
 // 删除联系人
 Future<void> delContactApi(String contactId, int contactType) async {
-  await request.get(
+  await request.post(
     Api.delContact,
-    params: {'contactId': contactId, 'contactType': contactType},
+    data: {'contactId': contactId, 'contactType': contactType},
+    isFormData: true,
   );
 }
 

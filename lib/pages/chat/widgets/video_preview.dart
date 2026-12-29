@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:gal/gal.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:video_player/video_player.dart';
 import 'package:zchat/common/toast.dart';
+import 'package:zchat/common/utils.dart';
 
 // 视频预览组件
 class VideoPreview extends StatefulWidget {
@@ -46,30 +48,41 @@ class _VideoPreviewState extends State<VideoPreview> {
     super.initState();
     _videoController =
         VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl))
-          ..setLooping(false)
-          ..initialize().then((_) {
-            // 确保视频在初始化之后可以显示第一帧
-            setState(() {});
-          });
-    _videoController.play();
-    _videoController.addListener(() {
-      // 如果不在拖动进度条，正常更新视频进度
-      if (!_isDragging) {
-        setState(() {
-          _currentPosition = _videoController.value.position;
-          _totalDuration = _videoController.value.duration;
-          _progressText =
-              '${_formatDuration(_currentPosition)}/${_formatDuration(_totalDuration)}';
-        });
-      }
+          ..setLooping(false);
+    _videoController.addListener(_onVideoChanged);
+    _initVideo();
+  }
 
-      // 视频播放完毕
-      if (_videoController.value.isCompleted) {
-        setState(() {
-          _videoController.pause();
-        });
+  // 初始化播放器（失败时提示，避免未处理的 Future error）
+  Future<void> _initVideo() async {
+    try {
+      await _videoController.initialize();
+      if (!mounted) return;
+      setState(() {});
+      await _videoController.play();
+    } catch (_) {
+      if (mounted) {
+        ToastUtils.showGlobalToast(msg: '视频加载失败');
       }
-    });
+    }
+  }
+
+  void _onVideoChanged() {
+    if (!mounted) return;
+    // 如果不在拖动进度条，正常更新视频进度
+    if (!_isDragging) {
+      setState(() {
+        _currentPosition = _videoController.value.position;
+        _totalDuration = _videoController.value.duration;
+        _progressText =
+            '${_formatDuration(_currentPosition)}/${_formatDuration(_totalDuration)}';
+      });
+    }
+    // 视频播放完毕
+    if (_videoController.value.isCompleted) {
+      _videoController.pause();
+      if (mounted) setState(() {});
+    }
   }
 
   // 格式化时长
@@ -171,10 +184,39 @@ class _VideoPreviewState extends State<VideoPreview> {
 
   // 保存视频到相册
   void _saveVideoToGallery() async {
-    final videoPath = '${Directory.systemTemp.path}/video.mp4';
-    await Dio().download(widget.videoUrl, videoPath);
-    await Gal.putVideo(videoPath);
-    ToastUtils.showGlobalToast(msg: '已保存到系统相册');
+    String? videoPath;
+    try {
+      final status = await requestGalleryPermission();
+      if (!status.isGranted) {
+        if (mounted) {
+          ToastUtils.showGlobalToast(
+            msg: status.isPermanentlyDenied ? '请在系统设置中开启相册权限' : '没有权限',
+          );
+        }
+        return;
+      }
+      if (!mounted) return;
+      videoPath =
+          '${Directory.systemTemp.path}/zchat_video_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      await Dio().download(widget.videoUrl, videoPath);
+      await Gal.putVideo(videoPath);
+      if (mounted) {
+        ToastUtils.showGlobalToast(msg: '已保存到系统相册');
+      }
+    } catch (_) {
+      if (mounted) {
+        ToastUtils.showGlobalToast(msg: '保存失败');
+      }
+    } finally {
+      if (videoPath != null) {
+        try {
+          final file = File(videoPath);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        } catch (_) {}
+      }
+    }
   }
 
   // 构建功能区域
@@ -195,8 +237,6 @@ class _VideoPreviewState extends State<VideoPreview> {
           mainAxisAlignment: MainAxisAlignment.end,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            _buildFunctionItem(Icons.share_sharp, () {
-            }),
             _buildFunctionItem(Icons.save_alt_sharp, _saveVideoToGallery),
           ],
         ),
@@ -309,6 +349,7 @@ class _VideoPreviewState extends State<VideoPreview> {
 
   @override
   void dispose() {
+    _videoController.removeListener(_onVideoChanged);
     _videoController.dispose();
     super.dispose();
   }

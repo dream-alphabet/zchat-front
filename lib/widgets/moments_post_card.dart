@@ -9,6 +9,7 @@ import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/moments.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/user.dart';
+import 'package:zchat/pages/chat/widgets/video_preview.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 
 // 朋友圈动态卡片（首页和个人动态页共用）
@@ -30,6 +31,12 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
   bool _likesExpanded = false;
   // 评论列表是否展开
   bool _commentsExpanded = false;
+  // 是否正在提交点赞/取消点赞
+  bool _isLiking = false;
+  // 是否正在加载更多评论
+  bool _isLoadingComments = false;
+  // 评论分页页码（时间线默认已带最新一页）
+  int _commentPage = 1;
   // SelectableText焦点控制器
   final _textFocusNode = FocusNode();
   // 上下文菜单悬浮覆盖层
@@ -54,22 +61,34 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
 
   // 点赞/取消点赞
   Future<void> _toggleLike() async {
-    await toggleLikeApi(post.postId);
-    setState(() {
-      post.liked = !post.liked;
-      if (post.liked) {
-        post.likeList.add(
-          MomentsLikeItem(
-            userId: _userController.userInfo.value?.userId ?? '',
-            nickname: _userController.userInfo.value?.nickname ?? '',
-          ),
-        );
-      } else {
-        post.likeList.removeWhere(
-          (like) => like.userId == _userController.userInfo.value?.userId,
-        );
-      }
-    });
+    if (_isLiking) return;
+    _isLiking = true;
+    try {
+      // 用服务端返回的最终状态覆盖本地状态，双击并发时不会和数据库相反
+      final liked = await toggleLikeApi(post.postId);
+      if (!mounted || liked == post.liked) return;
+      setState(() {
+        post.liked = liked;
+        if (liked) {
+          post.likeCount += 1;
+          post.likeList.add(
+            MomentsLikeItem(
+              userId: _userController.userInfo.value?.userId ?? '',
+              nickname: _userController.userInfo.value?.nickname ?? '',
+            ),
+          );
+        } else {
+          if (post.likeCount > 0) post.likeCount -= 1;
+          post.likeList.removeWhere(
+            (like) => like.userId == _userController.userInfo.value?.userId,
+          );
+        }
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isLiking = false;
+    }
   }
 
   // 显示评论输入弹窗
@@ -79,6 +98,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
     String? replyToNickname,
   }) {
     final controller = TextEditingController();
+    bool submitting = false;
     final hintText = replyToNickname != null ? '回复 $replyToNickname' : '评论';
     showModalBottomSheet(
       context: context,
@@ -125,21 +145,31 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                   width: double.infinity,
                   child: ElevatedButton(
                     onPressed: () async {
+                      if (submitting) return;
                       final content = controller.text.trim();
                       if (content.isEmpty) {
                         ToastUtils.showGlobalToast(msg: '评论内容不能为空');
                         return;
                       }
-                      final comment = await addCommentApi(
-                        postId: post.postId,
-                        content: content,
-                        parentId: parentId,
-                        replyToUserId: replyToUserId,
-                      );
-                      setState(() {
-                        post.commentList.add(comment);
-                      });
-                      Navigator.pop(ctx);
+                      submitting = true;
+                      try {
+                        final comment = await addCommentApi(
+                          postId: post.postId,
+                          content: content,
+                          parentId: parentId,
+                          replyToUserId: replyToUserId,
+                        );
+                        if (!mounted || !ctx.mounted) return;
+                        setState(() {
+                          post.commentList.add(comment);
+                          post.commentCount += 1;
+                        });
+                        Navigator.pop(ctx);
+                      } catch (_) {
+                        // request.dart 已弹提示
+                      } finally {
+                        submitting = false;
+                      }
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Color.fromRGBO(20, 134, 237, 1),
@@ -158,15 +188,28 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
           ),
         );
       },
-    );
+    ).whenComplete(controller.dispose);
   }
 
   // 删除评论
   Future<void> _deleteComment(MomentsCommentItem comment) async {
-    await deleteCommentApi(comment.id);
-    setState(() {
-      post.commentList.removeWhere((c) => c.id == comment.id);
-    });
+    try {
+      final serverRemoved = await deleteCommentApi(comment.id);
+      if (!mounted) return;
+      setState(() {
+        final ids = collectCommentSubtreeIds(post.commentList, comment.id);
+        final before = post.commentList.length;
+        post.commentList.removeWhere((c) => ids.contains(c.id));
+        final localRemoved = before - post.commentList.length;
+        // 后端会级联删除未加载的子回复，优先按服务端返回的实际删除条数扣减
+        final removed = serverRemoved > 0 ? serverRemoved : localRemoved;
+        post.commentCount = post.commentCount > removed
+            ? post.commentCount - removed
+            : 0;
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    }
   }
 
   // 显示删除评论确认弹窗
@@ -247,9 +290,21 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
   // 生成唯一Hero tag
   String _heroTag(int postId, int sortOrder) => 'moments_${postId}_$sortOrder';
 
+  // 预览视频
+  void _previewVideo(MomentsMediaItem media) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (ctx) => VideoPreview(
+          videoUrl: media.fileUrl,
+          messageId: post.postId * 100 + media.sortOrder,
+        ),
+      ),
+    );
+  }
+
   // 预览图片
-  void _previewImages(int initialIndex) {
-    final mediaList = post.mediaList;
+  void _previewImages(List<MomentsMediaItem> mediaList, int initialIndex) {
     final controller = PageController(initialPage: initialIndex);
     Navigator.push(
       context,
@@ -299,6 +354,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
     }
     // 限制解码尺寸(显示尺寸对应的物理像素), 避免朋友圈图片全分辨率解码
     final cacheSize = (imgSize * MediaQuery.devicePixelRatioOf(context)).round();
+    final imageList = mediaList.where((m) => m.mediaType != 2).toList();
 
     return SizedBox(
       width: crossAxisCount == 1
@@ -309,27 +365,45 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
         runSpacing: 4.w,
         children: List.generate(mediaList.length, (index) {
           final media = mediaList[index];
-          return GestureDetector(
-            onTap: () => _previewImages(index),
-            child: Hero(
-              tag: _heroTag(post.postId, media.sortOrder),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(4.r),
-                child: Image.network(
-                  media.fileUrl,
-                  width: imgSize,
-                  height: imgSize,
-                  fit: BoxFit.cover,
-                  cacheWidth: cacheSize,
-                  cacheHeight: cacheSize,
-                  errorBuilder: (_, _, _) => Container(
-                    width: imgSize,
-                    height: imgSize,
-                    color: Color.fromRGBO(237, 237, 237, 1),
-                  ),
-                ),
+          final isVideo = media.mediaType == 2;
+          final thumbnail = ClipRRect(
+            borderRadius: BorderRadius.circular(4.r),
+            child: Image.network(
+              isVideo ? media.coverUrl : media.fileUrl,
+              width: imgSize,
+              height: imgSize,
+              fit: BoxFit.cover,
+              cacheWidth: cacheSize,
+              cacheHeight: cacheSize,
+              errorBuilder: (_, _, _) => Container(
+                width: imgSize,
+                height: imgSize,
+                color: isVideo
+                    ? Colors.black
+                    : Color.fromRGBO(237, 237, 237, 1),
               ),
             ),
+          );
+          return GestureDetector(
+            onTap: isVideo
+                ? () => _previewVideo(media)
+                : () => _previewImages(imageList, imageList.indexOf(media)),
+            child: isVideo
+                ? Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      thumbnail,
+                      Icon(
+                        Icons.play_circle_outline_rounded,
+                        color: Colors.white,
+                        size: imgSize * 0.4,
+                      ),
+                    ],
+                  )
+                : Hero(
+                    tag: _heroTag(post.postId, media.sortOrder),
+                    child: thumbnail,
+                  ),
           );
         }),
       ),
@@ -340,10 +414,13 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
   Widget _buildLikeList() {
     final likeList = post.likeList;
     if (likeList.isEmpty) return const SizedBox.shrink();
-    final displayList = (likeList.length > 5 && !_likesExpanded)
-        ? likeList.sublist(0, 5)
+    final totalCount = post.likeCount > likeList.length
+        ? post.likeCount
+        : likeList.length;
+    final displayList = (totalCount > 5 && !_likesExpanded)
+        ? likeList.sublist(0, likeList.length > 5 ? 5 : likeList.length)
         : likeList;
-    final hasMore = likeList.length > 5;
+    final hasMore = totalCount > 5;
 
     return Container(
       width: double.infinity,
@@ -375,11 +452,19 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                 _likesExpanded = !_likesExpanded;
               }),
               child: Text(
-                _likesExpanded ? '收起' : '...等${likeList.length}人',
+                _likesExpanded ? '收起' : '...等$totalCount人',
                 style: TextStyle(
                   fontSize: 14.sp,
                   color: Color.fromRGBO(167, 167, 167, 1),
                 ),
+              ),
+            ),
+          if (_likesExpanded && totalCount > likeList.length)
+            Text(
+              '仅显示最新${likeList.length}人',
+              style: TextStyle(
+                fontSize: 14.sp,
+                color: Color.fromRGBO(167, 167, 167, 1),
               ),
             ),
         ],
@@ -392,10 +477,14 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
     final commentList = post.commentList;
     if (commentList.isEmpty) return const SizedBox.shrink();
     final isMyPost = post.userId == _userController.userInfo.value?.userId;
-    final displayList = (commentList.length > 3 && !_commentsExpanded)
-        ? commentList.sublist(0, 3)
+    final totalComments = post.commentCount > commentList.length
+        ? post.commentCount
+        : commentList.length;
+    // 评论列表按时间正序保存，折叠时展示最新的 3 条
+    final displayList = (totalComments > 3 && !_commentsExpanded)
+        ? commentList.sublist(commentList.length > 3 ? commentList.length - 3 : 0)
         : commentList;
-    final hasMore = commentList.length > 3;
+    final hasMore = totalComments > 3;
 
     return Container(
       width: double.infinity,
@@ -474,7 +563,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
               child: Padding(
                 padding: EdgeInsets.only(top: 4.w),
                 child: Text(
-                  _commentsExpanded ? '收起' : '展开全部${commentList.length}条评论',
+                  _commentsExpanded ? '收起' : '展开全部$totalComments条评论',
                   style: TextStyle(
                     fontSize: 14.sp,
                     color: Color.fromRGBO(167, 167, 167, 1),
@@ -482,9 +571,57 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                 ),
               ),
             ),
+          if (_commentsExpanded && commentList.length < totalComments)
+            GestureDetector(
+              onTap: _loadMoreComments,
+              child: Padding(
+                padding: EdgeInsets.only(top: 4.w),
+                child: Text(
+                  _isLoadingComments ? '加载中...' : '查看更多评论',
+                  style: TextStyle(
+                    fontSize: 14.sp,
+                    color: Color.fromRGBO(87, 107, 149, 1),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
+  }
+
+  // 加载更早的评论（后端按时间倒序分页，插入到列表头部保持正序展示）
+  Future<void> _loadMoreComments() async {
+    if (_isLoadingComments || post.commentList.length >= post.commentCount) {
+      return;
+    }
+    setState(() => _isLoadingComments = true);
+    try {
+      final page = _commentPage + 1;
+      final res = await getMomentsCommentsApi(
+        postId: post.postId,
+        page: page,
+        pageSize: 50,
+      );
+      if (!mounted) return;
+      final existingIds = post.commentList.map((c) => c.id).toSet();
+      final older = List<MomentsCommentItem>.from(res.list)
+          .where((c) => !existingIds.contains(c.id))
+          .toList();
+      setState(() {
+        _commentPage = page;
+        if (res.total > 0) {
+          post.commentCount = res.total;
+        }
+        post.commentList.insertAll(0, older.reversed.toList());
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      if (mounted) {
+        setState(() => _isLoadingComments = false);
+      }
+    }
   }
 
   // 跳转到发布者的联系人信息页面

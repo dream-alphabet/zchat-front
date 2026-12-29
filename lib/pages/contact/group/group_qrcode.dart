@@ -46,29 +46,35 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
 
   // 保存二维码到相册
   void _saveToGallery() async {
-    // 判断是否有相册权限
-    final status = await requestGalleryPermission();
-    if (status.isDenied) {
-      showPromptDialog(context, '没有权限, 请重试');
-      return;
+    try {
+      // 判断是否有相册权限
+      final status = await requestGalleryPermission();
+      if (!status.isGranted) {
+        if (mounted) showPromptDialog(context, '没有权限, 请重试');
+        return;
+      }
+      if (!mounted) return;
+      final boundry =
+          _qrcodeKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+      // 没有获取到二维码widget
+      if (boundry == null) {
+        showPromptDialog(context, '保存失败');
+        return;
+      }
+      // 转换成图片
+      final image = await boundry.toImage();
+      final byteData = await image.toByteData(format: .png);
+      if (!mounted) return;
+      if (byteData == null) {
+        showPromptDialog(context, '保存失败');
+        return;
+      }
+      // 保存图片
+      await Gal.putImageBytes(byteData.buffer.asUint8List());
+      if (mounted) showPromptDialog(context, '保存成功');
+    } catch (_) {
+      if (mounted) showPromptDialog(context, '保存失败');
     }
-    final boundry =
-        _qrcodeKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
-    // 没有获取到二维码widget
-    if (boundry == null) {
-      showPromptDialog(context, '保存失败');
-      return;
-    }
-    // 转换成图片
-    final image = await boundry.toImage();
-    final byteData = await image.toByteData(format: .png);
-    if (byteData == null) {
-      showPromptDialog(context, '保存失败');
-      return;
-    }
-    // 保存图片
-    await Gal.putImageBytes(byteData.buffer.asUint8List());
-    showPromptDialog(context, '保存成功');
   }
 
   // 构建群聊二维码

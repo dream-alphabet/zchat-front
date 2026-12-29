@@ -36,13 +36,18 @@ class _LoginPageState extends State<LoginPage> {
     _getCaptcha();
   }
 
-  // 获取图形验证码
+  // 获取图形验证码（限流/网络失败时 request.dart 已弹提示，这里避免未捕获异常）
   Future<void> _getCaptcha() async {
-    final res = await getCaptchaApi();
-    setState(() {
-      _captcha = res.captcha;
-      _captchaKey = res.captchaKey;
-    });
+    try {
+      final res = await getCaptchaApi();
+      if (!mounted) return;
+      setState(() {
+        _captcha = res.captcha;
+        _captchaKey = res.captchaKey;
+      });
+    } catch (_) {
+      // 保留当前验证码状态，用户可点击验证码图片重试
+    }
   }
 
   // 登录
@@ -74,7 +79,11 @@ class _LoginPageState extends State<LoginPage> {
       tokenManager.setToken(res.token);
       ToastUtils.showGlobalToast(msg: '登录成功');
       // 跳转到主页
-      Navigator.pushNamedAndRemoveUntil(context, RoutePath.main, (route) => false);
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        RoutePath.main,
+        (route) => false,
+      );
     } catch (e) {
       _getCaptcha();
     }
@@ -226,7 +235,7 @@ class _LoginPageState extends State<LoginPage> {
                     ),
                     SizedBox(height: 20.w),
                     // 登录按钮
-                    _buildLoginBtn()
+                    _buildLoginBtn(),
                   ],
                 ),
               ),

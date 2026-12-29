@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:zchat/model/enums/chat.dart';
 
 // 会话响应结果
 class ChatSessionRes {
@@ -240,6 +241,75 @@ class ChatMessageRes {
         'data: $data'
         '}';
   }
+}
+
+// 聊天页只接收当前会话的消息，避免其他会话的推送插入当前聊天记录
+bool isMessageInSession(ChatMessageRes message, String sessionId) {
+  return message.sessionId == sessionId;
+}
+
+// 通话页只接收当前对端发来的 RTC 信令，忽略其他用户伪造的 offer/callEnd
+bool isRtcSignalFromPeer(ChatMessageRes message, String contactId) {
+  return message.messageType == MessageTypeEnum.rtcSignal.type &&
+      message.sendUserId == contactId;
+}
+
+// 撤回消息只有在没有更新消息时才允许更新会话预览
+// 通话重连决策：手动挂断/重连中忽略，超过重试次数异常挂断，否则重试
+enum CallRetryAction { ignore, endCall, retry }
+
+CallRetryAction decideCallRetry({
+  required bool isManualHangup,
+  required bool isRetrying,
+  required int retryCount,
+  int maxRetryCount = 2,
+}) {
+  if (isManualHangup || isRetrying) return CallRetryAction.ignore;
+  if (retryCount >= maxRetryCount) return CallRetryAction.endCall;
+  return CallRetryAction.retry;
+}
+
+// 被叫接听后应执行的动作：只应答已收到的 offer，不再主动发 offer（避免双方同时 offer）
+enum CallAcceptAction { waitForOffer, sendAnswer }
+
+CallAcceptAction decideAcceptAction({
+  required bool isCaller,
+  required bool hasPendingOffer,
+  required bool hasPeerConnection,
+}) {
+  if (isCaller || !hasPeerConnection) return CallAcceptAction.waitForOffer;
+  return hasPendingOffer ? CallAcceptAction.sendAnswer : CallAcceptAction.waitForOffer;
+}
+
+// 被叫已点击接听且 pc 就绪时，收到 offer 应立即应答
+bool shouldAnswerOfferOnArrival({
+  required bool isCaller,
+  required bool isAgreeing,
+  required bool hasPeerConnection,
+}) {
+  return !isCaller && isAgreeing && hasPeerConnection;
+}
+
+// 仅保留文件名部分，防止发送方文件名带路径分隔符写出目标目录
+String safeDownloadFileName(String fileName) {
+  final parts = fileName
+      .split(RegExp(r'[/\\]'))
+      .where((s) => s.isNotEmpty)
+      .toList();
+  return parts.isEmpty ? 'file' : parts.last;
+}
+
+// 会话列表刷新后找出本地已不存在会话的未读 key，用于清理残留红点
+List<String> staleUnreadSessionIds(
+  Iterable<String> unreadKeys,
+  Iterable<String> sessionIds,
+) {
+  final validIds = sessionIds.toSet();
+  return unreadKeys.where((id) => !validIds.contains(id)).toList();
+}
+
+bool isLatestMessage(ChatMessageRes message, Iterable<ChatMessageRes> messages) {
+  return messages.every((m) => m.messageId <= message.messageId);
 }
 
 // 转发消息请求参数

@@ -10,6 +10,7 @@ import 'package:zchat/common/event_bus.dart';
 import 'package:zchat/common/websocket.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
+import 'package:zchat/routes/index.dart' show routeObserver;
 import 'package:zchat/stores/message.dart';
 import 'package:zchat/widgets/chat_blank.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
@@ -24,7 +25,9 @@ class NewFriendPage extends StatefulWidget {
   State<NewFriendPage> createState() => _NewFriendPageState();
 }
 
-class _NewFriendPageState extends State<NewFriendPage> {
+class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
+  // 路由订阅状态
+  bool _routeSubscribed = false;
   // 申请列表
   List<ContactApplyRes> _applyList = [];
 
@@ -33,6 +36,13 @@ class _NewFriendPageState extends State<NewFriendPage> {
 
   // 每页条数
   int pageSize = 10;
+
+  // 是否还有更多
+  bool _hasMore = true;
+  // 是否正在加载更多
+  bool _isLoadingMore = false;
+  // 滚动控制器
+  final _scrollController = ScrollController();
 
   // 监听websocket服务器推送的消息
   late StreamSubscription<ServerMsgEvent> _streamSubscription;
@@ -74,19 +84,58 @@ class _NewFriendPageState extends State<NewFriendPage> {
       // 清空联系人未读消息数量
       _messageStore.clearUnreadCount(UnreadType.contactApply);
     });
+    _scrollController.addListener(_onScroll);
     _getApplyList();
   }
 
-  // 获取联系人申请列表
+  // 滚动触底加载更多
+  void _onScroll() {
+    if (_scrollController.position.pixels >=
+        _scrollController.position.maxScrollExtent - 100.w) {
+      _loadMore();
+    }
+  }
+
+  // 获取联系人申请列表（第一页）
   Future<void> _getApplyList() async {
-    final res = await getContactApplyListApi(
-      ApplyListReq(page: page, pageSize: pageSize),
-    );
-    // 申请列表
-    _applyList = res.list
-        .map((item) => ContactApplyRes.fromJson(item))
-        .toList();
-    setState(() {});
+    try {
+      final res = await getContactApplyListApi(
+        ApplyListReq(page: page, pageSize: pageSize),
+      );
+      if (!mounted) return;
+      setState(() {
+        _applyList = res.list
+            .map((item) => ContactApplyRes.fromJson(item))
+            .toList();
+        _hasMore = page < res.pages;
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    }
+  }
+
+  // 加载更多申请
+  Future<void> _loadMore() async {
+    if (_isLoadingMore || !_hasMore) return;
+    _isLoadingMore = true;
+    try {
+      final nextPage = page + 1;
+      final res = await getContactApplyListApi(
+        ApplyListReq(page: nextPage, pageSize: pageSize),
+      );
+      if (!mounted) return;
+      setState(() {
+        page = nextPage;
+        _applyList.addAll(
+          res.list.map((item) => ContactApplyRes.fromJson(item)).toList(),
+        );
+        _hasMore = page < res.pages;
+      });
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isLoadingMore = false;
+    }
   }
 
   // 空白内容
@@ -251,6 +300,7 @@ class _NewFriendPageState extends State<NewFriendPage> {
       backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
       body: SafeArea(
         child: CustomScrollView(
+          controller: _scrollController,
           slivers: [
             SliverToBoxAdapter(
               child: PageHeader(
@@ -267,11 +317,37 @@ class _NewFriendPageState extends State<NewFriendPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_routeSubscribed) {
+      final route = ModalRoute.of(context);
+      if (route is PageRoute) {
+        routeObserver.subscribe(this, route);
+        _routeSubscribed = true;
+      }
+    }
+  }
+
+  @override
+  void didPopNext() {
+    if (mounted) {
+      setActiveSession(UnreadType.contactApply);
+    }
+  }
+
+  @override
   void dispose() {
-    // 删除活跃会话
-    removeActiveSession();
+    if (_routeSubscribed) {
+      routeObserver.unsubscribe(this);
+    }
+    // 仅当仍是当前活跃会话时才清空
+    if (activeSessionId == UnreadType.contactApply) {
+      removeActiveSession();
+    }
     // 移除ws监听
     _streamSubscription.cancel();
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
     super.dispose();
   }
 }

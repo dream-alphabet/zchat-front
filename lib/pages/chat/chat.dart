@@ -36,11 +36,15 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
   // 置顶/取消置顶会话
   void _toggleTop(ChatSessionRes session) async {
     final isTop = session.isTop == 1 ? 0 : 1;
-    await updateContactSettingApi(
-      UpdateContactSettingReq(contactId: session.contactId, isTop: isTop),
-    );
-    _chatSessionStore.updateTop(session.contactId, isTop);
-    ToastUtils.showGlobalToast(msg: isTop == 1 ? '已置顶' : '已取消置顶');
+    try {
+      await updateContactSettingApi(
+        UpdateContactSettingReq(contactId: session.contactId, isTop: isTop),
+      );
+      _chatSessionStore.updateTop(session.contactId, isTop);
+      ToastUtils.showGlobalToast(msg: isTop == 1 ? '已置顶' : '已取消置顶');
+    } catch (_) {
+      // request.dart 已弹提示
+    }
   }
 
   // 长按会话弹出操作菜单

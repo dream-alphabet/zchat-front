@@ -1,14 +1,44 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:zchat/routes/index.dart';
-import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:zchat/stores/token.dart';
 
 void main() async {
   // 确保 WidgetsBinding 已初始化
   WidgetsFlutterBinding.ensureInitialized();
+  // 自签名证书只信任随包内置的 CA（用于局域网/自建 HTTPS 服务）
+  await _initHttpsTrust();
   // 初始化 ScreenUtil，必须在 runApp 之前
   ScreenUtil.ensureScreenSize();
   // 初始化getx持久化工具
   await GetStorage.init();
+  // 提前初始化 token，保证首屏图片/文件请求就能带上登录 token
+  await tokenManager.init();
   runApp(getRootWidget());
+}
+
+Future<void> _initHttpsTrust() async {
+  try {
+    final cert = await rootBundle.load('lib/assets/certs/zchat_ca.pem');
+    final context = SecurityContext(withTrustedRoots: true);
+    context.setTrustedCertificatesBytes(cert.buffer.asUint8List());
+    HttpOverrides.global = _ZchatHttpOverrides(context);
+  } catch (_) {
+    // 证书资源缺失时继续使用系统根证书，由请求层报错
+  }
+}
+
+class _ZchatHttpOverrides extends HttpOverrides {
+  final SecurityContext _context;
+
+  _ZchatHttpOverrides(this._context);
+
+  @override
+  HttpClient createHttpClient(SecurityContext? context) {
+    return super.createHttpClient(_context);
+  }
 }

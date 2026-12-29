@@ -48,6 +48,8 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
   bool _hasMore = true;
   // 是否已经搜索过（用于显示空状态）
   bool _isSearched = false;
+  // 搜索请求序号，防止旧请求返回后覆盖/污染新关键字
+  int _searchSeq = 0;
 
   // 每页条数
   static const _pageSize = 20;
@@ -82,6 +84,7 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
     }
     // 收起键盘
     FocusScope.of(context).unfocus();
+    final seq = ++_searchSeq;
     setState(() {
       _keyword = keyword;
       _page = 1;
@@ -90,25 +93,49 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
       _isSearching = true;
       _msgList.clear();
     });
-    await _loadMore();
-    setState(() => _isSearching = false);
+    try {
+      // 新搜索不等待上一次的 _isLoadingMore，旧请求返回后会被序号丢弃
+      await _loadMore(seq: seq);
+    } catch (_) {
+      // request.dart 已弹提示，避免搜索状态一直卡住
+    } finally {
+      if (mounted && seq == _searchSeq) {
+        setState(() => _isSearching = false);
+      }
+    }
   }
 
-  // 加载更多
-  Future<void> _loadMore() async {
-    if (_isLoadingMore || !_hasMore || _keyword.isEmpty) {
+  // 加载更多（seq 不为空表示新搜索发起，允许跳过旧的加载中状态）
+  Future<void> _loadMore({int? seq}) async {
+    if (_keyword.isEmpty) {
       return;
     }
+    if (seq == null) {
+      if (_isLoadingMore || !_hasMore) {
+        return;
+      }
+    } else if (!_hasMore) {
+      return;
+    }
+    final requestSeq = seq ?? _searchSeq;
+    if (requestSeq != _searchSeq) {
+      return;
+    }
+    final requestKeyword = _keyword;
+    final requestPage = _page;
     _isLoadingMore = true;
     try {
       final res = await searchChatMessageApi(
         SearchMsgReq(
-          keyword: _keyword,
+          keyword: requestKeyword,
           contactId: _contactId,
-          page: _page,
+          page: requestPage,
           pageSize: _pageSize,
         ),
       );
+      if (!mounted || requestSeq != _searchSeq || requestKeyword != _keyword) {
+        return;
+      }
       final list = res.list.map((m) => ChatMessageRes.fromJson(m)).toList();
       if (list.isEmpty) {
         _hasMore = false;
@@ -116,11 +143,15 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
       }
       setState(() {
         _msgList.addAll(list);
-        _page++;
+        _page = requestPage + 1;
         _hasMore = _page <= res.pages;
       });
+    } catch (_) {
+      // request.dart 已弹提示
     } finally {
-      _isLoadingMore = false;
+      if (requestSeq == _searchSeq) {
+        _isLoadingMore = false;
+      }
     }
   }
 
@@ -170,8 +201,7 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
         child: Row(
           spacing: 10.w,
           children: [
-            if (isFile)
-              Icon(MyIcon.fileMsg, size: 40.w, color: Colors.grey),
+            if (isFile) Icon(MyIcon.fileMsg, size: 40.w, color: Colors.grey),
             Expanded(
               child: Column(
                 crossAxisAlignment: .start,

@@ -20,13 +20,23 @@ class _GenderPageState extends State<GenderPage> {
   // 用户store
   final _userController = Get.find<UserController>();
 
+  bool _isSaving = false;
+
   // 更新性别
   Future<void> _updateGender(int gender) async {
-    final user = await updateUserInfoApi(UpdateUserInfoReq(gender: gender));
-    _userController.userInfo.value = user;
-    ToastUtils.showGlobalToast(msg: '设置成功');
-    if (!mounted) return;
-    Navigator.pop(context);
+    if (_isSaving) return;
+    _isSaving = true;
+    try {
+      final user = await updateUserInfoApi(UpdateUserInfoReq(gender: gender));
+      _userController.userInfo.value = user;
+      ToastUtils.showGlobalToast(msg: '设置成功');
+      if (!mounted) return;
+      Navigator.pop(context);
+    } catch (_) {
+      // request.dart 已弹提示
+    } finally {
+      _isSaving = false;
+    }
   }
 
   // 性别选项行

@@ -103,18 +103,4 @@ class _DiscoverPageState extends State<DiscoverPage> with AutomaticKeepAliveClie
   }
 }
 
-class DiscoverListItemData {
-  final IconData icon;
-  final String name;
-  final String path;
-  final bool hasImage;
-  final String image;
 
-  DiscoverListItemData({
-    required this.icon,
-    required this.name,
-    required this.path,
-    this.hasImage = false,
-    this.image = '',
-  });
-}

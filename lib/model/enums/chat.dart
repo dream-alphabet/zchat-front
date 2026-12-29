@@ -72,8 +72,10 @@ class RTCSignalEnum {
   static const offer = 'offer';
   // answer
   static const answer = 'answer';
-  // candidate
+  // candidate（兼容单条候选）
   static const candidate = 'candidate';
+  // candidates(一次批量发送多条候选，减少 HTTP 请求)
+  static const candidates = 'candidates';
   // callEnd(挂断)
   static const callEnd = 'callEnd';
   // 连接已建立

@@ -27,6 +27,9 @@ class _ScanPageState extends State<ScanPage>
   );
   late AnimationController _animationController;
 
+  // 是否正在处理二维码（避免同一帧序列重复触发弹窗/跳转）
+  bool _processing = false;
+
   // 使用响应式尺寸变量
   late double scanAreaSize;
   late double screenWidth;
@@ -47,17 +50,25 @@ class _ScanPageState extends State<ScanPage>
   // 检查权限
   Future<void> _checkPermission() async {
     final status = await Permission.camera.request();
-    // 如果是已拒绝
-    if (status.isDenied) {
+    // 拒绝或永久拒绝都退出，避免停留在黑屏预览
+    if (!status.isGranted) {
       if (!mounted) return;
-      ToastUtils.showGlobalToast(msg: '您已拒绝授予相机权限');
+      ToastUtils.showGlobalToast(
+        msg: status.isPermanentlyDenied ? '请在系统设置中开启相机权限' : '您已拒绝授予相机权限',
+      );
       Navigator.pop(context);
       return;
     }
 
     // 权限获取成功后，主动启动相机（避免组件提前渲染时相机未启动）
-    if (status.isGranted && mounted) {
-      await cameraController.start();
+    if (mounted) {
+      try {
+        await cameraController.start();
+      } catch (_) {
+        if (mounted) {
+          ToastUtils.showGlobalToast(msg: '相机启动失败');
+        }
+      }
     }
   }
 
@@ -403,9 +414,14 @@ class _ScanPageState extends State<ScanPage>
   }
 
   // 处理扫描到的二维码
-  void _onQRCodeScanned(String code) {
+  Future<void> _onQRCodeScanned(String code) async {
+    if (!mounted || _processing) return;
+    _processing = true;
     // 停止扫描避免重复
-    cameraController.stop();
+    try {
+      await cameraController.stop();
+    } catch (_) {}
+    if (!mounted) return;
 
     // 振动反馈
     HapticFeedback.mediumImpact();
@@ -426,15 +442,14 @@ class _ScanPageState extends State<ScanPage>
         throw '未知的二维码类型';
       }
     } catch (e) {
-      // 如果处理二维码失败，提示用户并继续扫描
+      // 如果处理二维码失败，提示用户并继续扫描（点外部/返回关闭弹窗也要恢复）
       print('处理二维码失败：$e');
-      showPromptDialog(
-        context,
-        '解析二维码失败',
-        onConfirm: () {
+      showPromptDialog(context, '解析二维码失败').whenComplete(() {
+        if (mounted) {
+          _processing = false;
           cameraController.start();
-        },
-      );
+        }
+      });
     }
   }
 
@@ -445,14 +460,15 @@ class _ScanPageState extends State<ScanPage>
 
   // 从相册选择图片
   Future<void> _pickImageFromGallery() async {
-    // 图片选择器
-    final picker = ImagePicker();
-    // 等待用户从相册中选择图片
-    final image = await picker.pickImage(source: ImageSource.gallery);
-    // 用户选择了图片
-    if (image != null) {
+    try {
+      // 图片选择器
+      final picker = ImagePicker();
+      // 等待用户从相册中选择图片
+      final image = await picker.pickImage(source: ImageSource.gallery);
+      if (image == null || !mounted) return;
       // 解析图片
       final capture = await cameraController.analyzeImage(image.path);
+      if (!mounted) return;
       if (capture != null && capture.barcodes.isNotEmpty) {
         final String? code = capture.barcodes.first.rawValue;
         // 解析出二维码了
@@ -462,6 +478,10 @@ class _ScanPageState extends State<ScanPage>
         }
       }
       ToastUtils.showGlobalToast(msg: '没有解析出二维码');
+    } catch (_) {
+      if (mounted) {
+        ToastUtils.showGlobalToast(msg: '解析二维码失败');
+      }
     }
   }
 

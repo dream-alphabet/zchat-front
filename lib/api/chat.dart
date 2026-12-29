@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:zchat/api/request.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/model/chat.dart';
@@ -12,11 +13,15 @@ Future<List<ChatSessionRes>> getChatSessionListApi() async {
   );
 }
 
-// 发送消息
+// 发送消息：普通文本走默认短超时，带文件/语音的消息使用 5 分钟上传超时
 Future<ChatMessageRes> sendMessageApi(SendMsgReq data) async {
-  return ChatMessageRes.fromJson(
-    await request.post(Api.sendMessage, data: data.toJson(), isFormData: true),
-  );
+  if (data.file == null) {
+    return ChatMessageRes.fromJson(
+      await request.post(Api.sendMessage, data: data.toJson(), isFormData: true),
+    );
+  }
+  final formData = FormData.fromMap(data.toJson());
+  return ChatMessageRes.fromJson(await request.upload(Api.sendMessage, formData));
 }
 
 // 获取消息列表
@@ -28,7 +33,7 @@ Future<PageRes> getMessageListApi(GetMsgListReq data) async {
 
 // 撤回消息
 Future<void> recallMessageApi(int messageId) async {
-  await request.get(Api.recallMessage + messageId.toString());
+  await request.post(Api.recallMessage + messageId.toString());
 }
 
 // 转发消息

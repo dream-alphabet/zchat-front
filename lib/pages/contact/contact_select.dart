@@ -94,6 +94,9 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
     });
   }
 
+  // 搜索请求序号，防止旧请求返回后覆盖新关键字结果
+  int _searchSeq = 0;
+
   // 搜索联系人
   void _searchContact() async {
     // 关键词不能为空
@@ -102,15 +105,24 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
     }
     // 搜索关键词
     final keywords = _searchText.trim();
-    if (_isSearchGroupMember) {
-      // 搜索群成员
-      _searchResult = await searchGroupMemberApi(_groupId, keywords);
-    } else {
-      _searchResult = await searchContactApi(
-        SearchContactReq(keywords: keywords, contactType: _contactType),
-      );
+    final seq = ++_searchSeq;
+    try {
+      List<UserContactRes> result;
+      if (_isSearchGroupMember) {
+        // 搜索群成员
+        result = await searchGroupMemberApi(_groupId, keywords);
+      } else {
+        result = await searchContactApi(
+          SearchContactReq(keywords: keywords, contactType: _contactType),
+        );
+      }
+      if (!mounted || seq != _searchSeq || keywords != _searchText.trim()) {
+        return;
+      }
+      setState(() => _searchResult = result);
+    } catch (_) {
+      // request.dart 已弹提示
     }
-    setState(() {});
   }
 
   // 构建搜索框
@@ -158,6 +170,7 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
                     onTap: () {
                       setState(() {
                         _searchText = '';
+                        _searchSeq++;
                         // 清空输入框内容
                         _searchController.clear();
                         _searchResult.clear();
@@ -199,7 +212,7 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
   // 备注非空时显示"备注(原始名称)"，备注与原始名称相同(机器人等)时只显示一个
   String _buildContactDisplayName(UserContactRes data) {
     final originName = data.originName;
-    if (data.remark == null) {
+    if (data.remark == null || data.remark!.isEmpty) {
       return originName ?? '';
     }
     if (originName == null || originName.isEmpty || originName == data.remark) {
@@ -208,13 +221,18 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
     return '$data.remark($originName)';
   }
 
+  // 联系人展示/选择用 id：群成员记录里 userId 是成员 id，contactId 是群 id
+  String _contactKey(UserContactRes data) =>
+      _isSearchGroupMember ? data.userId : data.contactId;
+
   // 构建联系人列表项
   Widget _buildContactItem(
     UserContactRes data, {
     List<HighlightRange>? highlightRanges,
     bool showCheckbox = false,
   }) {
-    final isSelected = _selectedIds.contains(data.contactId);
+    final key = _contactKey(data);
+    final isSelected = _selectedIds.contains(key);
 
     return InkClick(
       backgroundColor: Colors.white,
@@ -223,9 +241,9 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
           // 多选模式：切换选中状态
           setState(() {
             if (isSelected) {
-              _selectedIds.remove(data.contactId);
+              _selectedIds.remove(key);
             } else {
-              _selectedIds.add(data.contactId);
+              _selectedIds.add(key);
             }
           });
           return;
@@ -234,7 +252,7 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
         if (widget.onSelect != null) {
           final shouldPop = await widget.onSelect!(data);
           if (shouldPop) {
-            Navigator.pop(context, data.contactId);
+            Navigator.pop(context, key);
           }
         } else {
           Navigator.pop(context, data);
@@ -245,7 +263,7 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
         child: Row(
           spacing: 15.w,
           children: [
-            ContactAvatar(contactId: data.contactId),
+            ContactAvatar(contactId: key),
             Expanded(
               child: Container(
                 padding: EdgeInsets.symmetric(vertical: 8.w),
