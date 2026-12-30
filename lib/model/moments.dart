@@ -1,5 +1,4 @@
 import 'package:zchat/common/constants.dart';
-import 'package:zchat/stores/token.dart';
 
 // 朋友圈动态媒体
 class MomentsMediaItem {
@@ -28,15 +27,11 @@ class MomentsMediaItem {
     final ext = fileName.contains('.')
         ? fileName.substring(fileName.lastIndexOf('.'))
         : '';
-    return tokenManager.withToken(
-      '${GlobalConstants.fileUrl}/moments/$fileId$ext',
-    );
+    return '${GlobalConstants.fileUrl}/moments/$fileId$ext';
   }
 
   // 视频封面由后端生成在 moments/{fileId}_cover.jpg
-  String get coverUrl => tokenManager.withToken(
-    '${GlobalConstants.fileUrl}/moments/${fileId}_cover.jpg',
-  );
+  String get coverUrl => '${GlobalConstants.fileUrl}/moments/${fileId}_cover.jpg';
 }
 
 // 点赞用户

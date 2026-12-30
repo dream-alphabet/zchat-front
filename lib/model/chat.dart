@@ -312,6 +312,22 @@ bool isLatestMessage(ChatMessageRes message, Iterable<ChatMessageRes> messages) 
   return messages.every((m) => m.messageId <= message.messageId);
 }
 
+// 按 messageId 合并消息列表并倒序排列，避免 HTTP 分页与 WebSocket/本地发送重复插入同一条消息
+List<ChatMessageRes> mergeMessagesById(
+  Iterable<ChatMessageRes> existing,
+  Iterable<ChatMessageRes> incoming,
+) {
+  final byId = <int, ChatMessageRes>{};
+  for (final message in existing) {
+    byId[message.messageId] = message;
+  }
+  for (final message in incoming) {
+    byId.putIfAbsent(message.messageId, () => message);
+  }
+  return byId.values.toList()
+    ..sort((a, b) => b.messageId.compareTo(a.messageId));
+}
+
 // 转发消息请求参数
 class ShareMsgReq {
   int messageId;

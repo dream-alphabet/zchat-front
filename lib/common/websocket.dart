@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:get/get.dart';
+import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/event_bus.dart';
@@ -31,6 +32,15 @@ enum SocketStatus {
 // websocket连接地址
 const websocketUrl = GlobalConstants.wsUrl;
 
+// 重连退避：3s 起步逐次翻倍，30s 封顶，避免断网时高频重连
+int reconnectDelayMs(int attempt) {
+  const base = 3000;
+  const cap = 30000;
+  final shift = attempt <= 1 ? 0 : (attempt - 1 > 4 ? 4 : attempt - 1);
+  final ms = base << shift;
+  return ms > cap ? cap : ms;
+}
+
 class WebSocketUtility {
   /// 单例对象
   static final WebSocketUtility _socket = WebSocketUtility._internal();
@@ -48,8 +58,9 @@ class WebSocketUtility {
   SocketStatus _socketStatus = SocketStatus.socketStatusClosed;
   Timer? _heartBeat; // 心跳定时器
   final int _heartInterval = 5 * 1000; // 心跳间隔
+  // 用单调时钟记录最近一次收到服务端帧的时间（含心跳回执），避免用户改系统时间误触发重连
+  final Stopwatch _sinceLastFrame = Stopwatch()..start();
   int _reconnectTimes = 0; // 当前重连次数
-  final int _reconnectInterval = 3000; // 重连间隔3秒
   Timer? _reconnectTimer; // 重连定时器
 
   Function? _onError; // 改为可空，避免late初始化问题
@@ -80,10 +91,14 @@ class WebSocketUtility {
 
     _socketStatus = SocketStatus.socketStatusConnecting;
 
-    final url = '$websocketUrl?token=$token';
+    final url = websocketUrl;
 
     try {
-      final socket = WebSocketChannel.connect(Uri.parse(url));
+      // token 放请求头，避免出现在 URL 与访问日志里
+      final socket = IOWebSocketChannel.connect(
+        Uri.parse(url),
+        headers: {'token': token},
+      );
       _webSocket = socket;
 
       // 监听连接就绪
@@ -95,6 +110,7 @@ class WebSocketUtility {
               return;
             }
             _socketStatus = SocketStatus.socketStatusConnected;
+            _sinceLastFrame.reset();
             _reconnectTimes = 0; // 重置重连计数
 
             // 取消重连定时器
@@ -111,6 +127,7 @@ class WebSocketUtility {
             _subscription = socket.stream.listen(
               (data) {
                 if (_webSocket == socket) {
+                  _sinceLastFrame.reset();
                   _onMessage?.call(data);
                 }
               },
@@ -122,7 +139,7 @@ class WebSocketUtility {
               onDone: () {
                 // 只有当前连接关闭才触发重连，避免旧连接误伤新连接
                 if (_webSocket == socket) {
-                  webSocketOnDone();
+                  unawaited(webSocketOnDone());
                 }
               },
             );
@@ -137,27 +154,33 @@ class WebSocketUtility {
     }
   }
 
+  // 4001 表示登录态被服务端撤销（别处登录/退出/token失效）：清理本地登录态并回登录页
+  Future<void> _handleUnauthorizedClose() async {
+    _socketStatus = SocketStatus.socketStatusClosed;
+    destroyHeartBeat();
+    final hadToken = tokenManager.getToken().isNotEmpty;
+    await clearLocalSession();
+    // 主动退出流程已清理 token 并负责跳转时，这里不重复 push 登录页
+    if (!hadToken) {
+      return;
+    }
+    final navigator = globalNavigatorKey.currentState;
+    if (navigator != null) {
+      navigator.pushNamedAndRemoveUntil(RoutePath.login, (_) => false);
+    }
+  }
+
   /// WebSocket关闭连接回调
-  void webSocketOnDone() {
+  Future<void> webSocketOnDone() async {
+    // 无论连接处于哪个状态，4001 都停止重连并回登录页
+    if (_webSocket?.closeCode == 4001) {
+      await _handleUnauthorizedClose();
+      return;
+    }
     // 只有当前是连接状态才标记为关闭并重连（避免重复重连）
     if (_socketStatus == SocketStatus.socketStatusConnected) {
-      final closeCode = _webSocket?.closeCode;
       _socketStatus = SocketStatus.socketStatusClosed;
       destroyHeartBeat(); // 连接关闭时销毁心跳
-      // 4001 表示登录态被服务端撤销（别处登录/退出/token失效），停止重连并回登录页
-      if (closeCode == 4001) {
-        final hadToken = tokenManager.getToken().isNotEmpty;
-        clearLocalSession();
-        // 主动退出流程已清理 token 并负责跳转时，这里不重复 push 登录页
-        if (!hadToken) {
-          return;
-        }
-        final navigator = globalNavigatorKey.currentState;
-        if (navigator != null) {
-          navigator.pushNamedAndRemoveUntil(RoutePath.login, (_) => false);
-        }
-        return;
-      }
       reconnect();
     }
   }
@@ -166,6 +189,11 @@ class WebSocketUtility {
   void webSocketOnError(dynamic error) {
     print('WebSocket错误: $error');
     _socketStatus = SocketStatus.socketStatusFailed;
+    // 握手阶段就被 4001 关闭时 ready 可能直接报错，也要按登录态失效处理而不是无限重连
+    if (_webSocket?.closeCode == 4001) {
+      unawaited(_handleUnauthorizedClose());
+      return;
+    }
     _onError?.call(error.toString());
 
     destroyHeartBeat(); // 出错时销毁心跳
@@ -180,6 +208,13 @@ class WebSocketUtility {
       timer,
     ) {
       if (_socketStatus == SocketStatus.socketStatusConnected) {
+        // 超过 15 秒没收到任何帧（含心跳回执），说明 TCP 可能已半开，主动重建连接
+        if (_sinceLastFrame.elapsed > const Duration(seconds: 15)) {
+          print('WebSocket心跳超时，主动重连');
+          closeSocket();
+          reconnect();
+          return;
+        }
         sentHeart();
       } else {
         destroyHeartBeat();
@@ -242,17 +277,15 @@ class WebSocketUtility {
     }
 
     _reconnectTimes++;
-    print('准备第 $_reconnectTimes 次重连');
+    final delayMs = reconnectDelayMs(_reconnectTimes);
+    print('准备第 $_reconnectTimes 次重连，${delayMs}ms 后');
 
     // 使用一次性Timer，而不是periodic！
-    _reconnectTimer = Timer(Duration(milliseconds: _reconnectInterval), () {
+    _reconnectTimer = Timer(Duration(milliseconds: delayMs), () {
       _reconnectTimer = null; // 清除定时器引用
       openSocket();
     });
   }
-
-  SocketStatus get socketStatus => _socketStatus;
-  int? get webSocketCloseCode => _webSocket?.closeCode;
 }
 
 // 工具类实例
@@ -335,6 +368,13 @@ void _handleChatMsg(dynamic msg) {
     if (_pendingRtcSignals.length > 100) {
       _pendingRtcSignals.removeAt(0);
     }
+  }
+  // 正在通话/来电页面时忽略新的来电消息，避免叠加两个通话页抢摄像头麦克风
+  final isIncomingCall =
+      message.messageType == MessageTypeEnum.videoCall.type ||
+      message.messageType == MessageTypeEnum.voiceCall.type;
+  if (isIncomingCall && _rtcListenerActive) {
+    return;
   }
   // 通知对应的页面(可能是聊天页面或者语音/视频通话页面)
   eventBus.fire(ServerMsgEvent(type: ServerMsgType.chat, msg: message));
@@ -463,24 +503,27 @@ void _handleRecallMessage(dynamic msg) {
     final contact = userContactController.getUserContact(contactId ?? '');
     // 新增未读数量
     messageStore.addSessionUnreadCount(sessionId);
-    // 展示消息提示
-    MessageUtils.show(
-      contactId: contactId ?? '',
-      contactName: contact?.contactName ?? '...',
-      msg: '${message.sendUserNickname}已撤回一条消息',
-      sendTime: now,
-      onTap: () {
-        // 跳转到聊天消息页面
-        navigateToPage(
-          RoutePath.chatMessage,
-          arguments: {
-            'contactId': contactId,
-            'contactType': contactType,
-            'sessionId': sessionId,
-          },
-        );
-      },
-    );
+    // 免打扰会话和普通消息一样不弹提示
+    if (contact?.disturb != DisturbStatusEnum.open) {
+      // 展示消息提示
+      MessageUtils.show(
+        contactId: contactId ?? '',
+        contactName: contact?.contactName ?? '...',
+        msg: '${message.sendUserNickname}已撤回一条消息',
+        sendTime: now,
+        onTap: () {
+          // 跳转到聊天消息页面
+          navigateToPage(
+            RoutePath.chatMessage,
+            arguments: {
+              'contactId': contactId,
+              'contactType': contactType,
+              'sessionId': sessionId,
+            },
+          );
+        },
+      );
+    }
   }
   // 更新会话lastMessage
   sessionStore.updateLastMessage(
@@ -666,40 +709,49 @@ void _handleDeleteContact(dynamic msg) {
 
 // 处理服务器推送的消息
 void handleServerMsg(dynamic msg) {
-  final serverMsg = ServerMsgEvent.fromJson(jsonDecode(msg));
-  print('服务器推送的消息: $serverMsg');
-  // 聊天消息
-  if (serverMsg.type == ServerMsgType.chat) {
-    _handleChatMsg(serverMsg.msg);
-  } else if (serverMsg.type == ServerMsgType.contactApply) {
-    // 联系人申请
-    _handleContactApply(serverMsg.msg);
-  } else if (serverMsg.type == ServerMsgType.addContact) {
-    // 新增联系人
-    _handleAddContact(serverMsg.msg);
-  } else if (serverMsg.type == ServerMsgType.unreadCount) {
-    // 更新消息未读数量
-    _handleUnreadCount(serverMsg.msg);
-  } else if (serverMsg.type == ServerMsgType.recallMessage) {
-    // 撤回消息
-    _handleRecallMessage(serverMsg.msg);
-  } else if (serverMsg.type == ServerMsgType.dissolveGroup) {
-    // 解散群聊
-    _handleDissolveGroup(serverMsg.msg);
-  } else if (serverMsg.type == ServerMsgType.updateGroup) {
-    // 更新群聊信息
-    _handleUpdateGroup(serverMsg.msg);
-  } else if (serverMsg.type == ServerMsgType.deleteContact) {
-    // 删除联系人/退出群聊
-    _handleDeleteContact(serverMsg.msg);
-  } else if (serverMsg.type == ServerMsgType.aiTyping) {
-    // 机器人输入中状态
-    eventBus.fire(
-      ServerMsgEvent(type: ServerMsgType.aiTyping, msg: serverMsg.msg),
-    );
-  } else if (serverMsg.type == ServerMsgType.profileUpdate) {
-    // 头像或朋友圈背景更新
-    _handleProfileUpdate(serverMsg.msg);
+  // 服务端心跳回执不是 JSON，也不能让坏包打断整个监听
+  if (msg == 'heartbeat') {
+    return;
+  }
+  try {
+    final serverMsg = ServerMsgEvent.fromJson(jsonDecode(msg));
+    print('服务器推送的消息: $serverMsg');
+    // 聊天消息
+    if (serverMsg.type == ServerMsgType.chat) {
+      _handleChatMsg(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.contactApply) {
+      // 联系人申请
+      _handleContactApply(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.addContact) {
+      // 新增联系人
+      _handleAddContact(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.unreadCount) {
+      // 更新消息未读数量
+      _handleUnreadCount(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.recallMessage) {
+      // 撤回消息
+      _handleRecallMessage(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.dissolveGroup) {
+      // 解散群聊
+      _handleDissolveGroup(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.updateGroup) {
+      // 更新群聊信息
+      _handleUpdateGroup(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.deleteContact) {
+      // 删除联系人/退出群聊
+      _handleDeleteContact(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.aiTyping) {
+      // 机器人输入中状态
+      eventBus.fire(
+        ServerMsgEvent(type: ServerMsgType.aiTyping, msg: serverMsg.msg),
+      );
+    } else if (serverMsg.type == ServerMsgType.profileUpdate) {
+      // 头像或朋友圈背景更新
+      _handleProfileUpdate(serverMsg.msg);
+    }
+  } catch (e) {
+    // 解析失败只丢弃这一帧，不能让上层监听退出
+    print('处理服务器推送消息失败: $e');
   }
 }
 
@@ -806,9 +858,12 @@ void removeActiveSession() {
 }
 
 // 退出登录/token 失效时清理本地登录态和内存 store（两端共用）
-void clearLocalSession() {
-  tokenManager.removeToken();
+Future<void> clearLocalSession() async {
+  await tokenManager.removeToken();
   closeWebSocket();
+  // 清理通话信令缓存，避免旧账号的信令残留到新账号
+  _pendingRtcSignals.clear();
+  _rtcListenerActive = false;
   if (Get.isRegistered<MessageController>()) {
     Get.find<MessageController>().resetForLogout();
   }

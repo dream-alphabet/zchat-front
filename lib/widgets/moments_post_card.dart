@@ -8,6 +8,7 @@ import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/moments.dart';
 import 'package:zchat/stores/contact.dart';
+import 'package:zchat/stores/token.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/pages/chat/widgets/video_preview.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
@@ -319,7 +320,10 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
               builder: (BuildContext context, int index) {
                 final media = mediaList[index];
                 return PhotoViewGalleryPageOptions(
-                  imageProvider: NetworkImage(media.fileUrl),
+                  imageProvider: NetworkImage(
+                    media.fileUrl,
+                    headers: tokenManager.authHeaders,
+                  ),
                   minScale: PhotoViewComputedScale.contained,
                   maxScale: PhotoViewComputedScale.covered * 2,
                   heroAttributes: PhotoViewHeroAttributes(
@@ -370,6 +374,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             borderRadius: BorderRadius.circular(4.r),
             child: Image.network(
               isVideo ? media.coverUrl : media.fileUrl,
+              headers: tokenManager.authHeaders,
               width: imgSize,
               height: imgSize,
               fit: BoxFit.cover,

@@ -97,7 +97,6 @@ class _ChatRecordDetailPageState extends State<ChatRecordDetailPage> {
                         SizedBox(height: 4.w),
                         ChatMessage(
                           message: message,
-                          scrollController: _scrollController,
                           onShareMessage: (_, _) {},
                           onVideoOrVoiceCall: (_) {},
                           showMenu: false,

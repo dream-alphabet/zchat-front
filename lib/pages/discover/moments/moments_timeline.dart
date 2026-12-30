@@ -249,9 +249,8 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
             child: Center(
               child: PhotoView(
                 imageProvider: NetworkImage(
-                  tokenManager.withToken(
-                    '${GlobalConstants.momentsBackgroundUrl}/$userId.jpg?v=$version',
-                  ),
+                  '${GlobalConstants.momentsBackgroundUrl}/$userId.jpg?v=$version',
+                  headers: tokenManager.authHeaders,
                 ),
                 minScale: PhotoViewComputedScale.contained,
                 maxScale: PhotoViewComputedScale.covered * 2,
@@ -462,6 +461,8 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
           final postIndex = index - 1;
           if (postIndex < _posts.length) {
             return RepaintBoundary(
+              // 按帖子 id 绑定 State，刷新后不会把上一条帖子的评论分页状态带到新帖子上
+              key: ValueKey(_posts[postIndex].postId),
               child: MomentsPostCard(post: _posts[postIndex]),
             );
           }

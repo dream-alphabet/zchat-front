@@ -54,9 +54,8 @@ class _MomentsBackgroundState extends State<MomentsBackground> {
   bool _loaded = false;
 
   // 背景图片地址（带版本参数，避免修改后缓存不刷新）
-  String get url => tokenManager.withToken(
-    '${GlobalConstants.momentsBackgroundUrl}/${widget.userId}.jpg?v=${widget.version}',
-  );
+  String get url =>
+      '${GlobalConstants.momentsBackgroundUrl}/${widget.userId}.jpg?v=${widget.version}';
 
   // 通知父组件加载状态（延迟到帧结束，避免build期间setState）
   void _notifyState(bool loaded) {
@@ -103,6 +102,7 @@ class _MomentsBackgroundState extends State<MomentsBackground> {
           tag: widget.heroTag ?? 'unused',
           child: Image.network(
             url,
+            headers: tokenManager.authHeaders,
             fit: BoxFit.cover,
             // 按屏幕宽度限制解码尺寸, 避免背景图全分辨率解码
             cacheWidth:

@@ -24,7 +24,7 @@ void main() async {
 Future<void> _initHttpsTrust() async {
   try {
     final cert = await rootBundle.load('lib/assets/certs/zchat_ca.pem');
-    final context = SecurityContext(withTrustedRoots: true);
+    final context = SecurityContext(withTrustedRoots: false);
     context.setTrustedCertificatesBytes(cert.buffer.asUint8List());
     HttpOverrides.global = _ZchatHttpOverrides(context);
   } catch (_) {

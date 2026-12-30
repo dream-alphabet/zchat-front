@@ -17,7 +17,8 @@ class AvatarGlobal {
 
   static Future<void> refresh(String contactId) async {
     await NetworkImage(
-      tokenManager.withToken('${GlobalConstants.avatarUrl}/$contactId.jpg'),
+      '${GlobalConstants.avatarUrl}/$contactId.jpg',
+      headers: tokenManager.authHeaders,
     ).evict();
     getNotifier(contactId).value++; // 触发监听
   }
@@ -55,9 +56,8 @@ class ContactAvatar extends StatelessWidget {
           ),
           clipBehavior: Clip.antiAlias,
           child: Image.network(
-            tokenManager.withToken(
-              '${GlobalConstants.avatarUrl}/$contactId.jpg',
-            ),
+            '${GlobalConstants.avatarUrl}/$contactId.jpg',
+            headers: tokenManager.authHeaders,
             key: ValueKey('avatar_$contactId$version'),
             width: size.w,
             height: size.w,

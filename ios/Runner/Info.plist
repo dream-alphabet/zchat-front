@@ -66,12 +66,6 @@
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
-	<!-- 网络权限 -->
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-	</dict>
 	<!-- 相机权限 -->
 	<key>NSCameraUsageDescription</key>
 	<string>需要访问相机用于二维码扫描/视频通话</string>

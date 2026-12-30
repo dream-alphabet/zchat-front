@@ -9,6 +9,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:video_player/video_player.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/common/utils.dart';
+import 'package:zchat/stores/token.dart';
 
 // 视频预览组件
 class VideoPreview extends StatefulWidget {
@@ -47,7 +48,10 @@ class _VideoPreviewState extends State<VideoPreview> {
   void initState() {
     super.initState();
     _videoController =
-        VideoPlayerController.networkUrl(Uri.parse(widget.videoUrl))
+        VideoPlayerController.networkUrl(
+            Uri.parse(widget.videoUrl),
+            httpHeaders: tokenManager.authHeaders,
+          )
           ..setLooping(false);
     _videoController.addListener(_onVideoChanged);
     _initVideo();
@@ -198,7 +202,11 @@ class _VideoPreviewState extends State<VideoPreview> {
       if (!mounted) return;
       videoPath =
           '${Directory.systemTemp.path}/zchat_video_${DateTime.now().millisecondsSinceEpoch}.mp4';
-      await Dio().download(widget.videoUrl, videoPath);
+      await Dio().download(
+        widget.videoUrl,
+        videoPath,
+        options: Options(headers: tokenManager.authHeaders),
+      );
       await Gal.putVideo(videoPath);
       if (mounted) {
         ToastUtils.showGlobalToast(msg: '已保存到系统相册');

@@ -143,7 +143,7 @@ class _MyPageState extends State<MyPage> {
     // WS 4001 路径可能已先清理并跳转登录页，此时不再重复 push 登录页
     final handledByWebSocket = tokenManager.getToken().isEmpty;
     // 清理本地登录态、内存 store 与 websocket 连接
-    clearLocalSession();
+    await clearLocalSession();
     if (!mounted || handledByWebSocket) return;
     // 关闭所有页面并跳转到登录页面
     Navigator.pushNamedAndRemoveUntil(

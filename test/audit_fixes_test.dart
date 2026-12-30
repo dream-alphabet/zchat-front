@@ -25,6 +25,43 @@ void main() {
     expect(seq.isCurrent(refreshSeq), isFalse);
   });
 
+  test('WebSocket 重连退避 3s 起步翻倍封顶 30s', () {
+    expect(reconnectDelayMs(0), 3000);
+    expect(reconnectDelayMs(1), 3000);
+    expect(reconnectDelayMs(2), 6000);
+    expect(reconnectDelayMs(3), 12000);
+    expect(reconnectDelayMs(4), 24000);
+    expect(reconnectDelayMs(5), 30000);
+    expect(reconnectDelayMs(100), 30000);
+  });
+
+  test('消息列表合并按 messageId 去重并保持倒序', () {
+    ChatMessageRes msg(int id, String content) => ChatMessageRes(
+      messageId: id,
+      sessionId: 's1',
+      messageType: 0,
+      messageContent: content,
+      sendUserId: 'u1',
+      sendUserNickname: 'n1',
+      sendTime: id,
+      contactId: 'c1',
+      contactName: 'c1',
+      contactType: 0,
+      fileId: null,
+      fileName: null,
+      fileType: null,
+      fileSize: null,
+      status: 1,
+      data: null,
+    );
+    final merged = mergeMessagesById(
+      [msg(3, 'local'), msg(1, 'old')],
+      [msg(2, 'http'), msg(3, 'http'), msg(4, 'new')],
+    );
+    expect(merged.map((m) => m.messageId).toList(), [4, 3, 2, 1]);
+    expect(merged.firstWhere((m) => m.messageId == 3).messageContent, 'local');
+  });
+
   test('保存文件名只取最后一段并兜底空值', () {
     expect(safeDownloadFileName('../../etc/passwd'), 'passwd');
     expect(safeDownloadFileName(r'C:\tmp\a.txt'), 'a.txt');
@@ -254,5 +291,20 @@ void main() {
     expect(sessionStore.sessionList, hasLength(1));
     expect(sessionStore.sessionList.single.lastMessage, 'b');
     Get.reset();
+  });
+
+  test('WebSocket 重连间隔指数退避并封顶 30s', () {
+    expect(reconnectDelayMs(1), 3000);
+    expect(reconnectDelayMs(2), 6000);
+    expect(reconnectDelayMs(3), 12000);
+    expect(reconnectDelayMs(4), 24000);
+    expect(reconnectDelayMs(5), 30000);
+    expect(reconnectDelayMs(50), 30000);
+    expect(reconnectDelayMs(0), 3000);
+  });
+
+  test('WebSocket 心跳回执与坏包不会打断消息监听', () {
+    expect(() => handleServerMsg('heartbeat'), returnsNormally);
+    expect(() => handleServerMsg('{not-json'), returnsNormally);
   });
 }

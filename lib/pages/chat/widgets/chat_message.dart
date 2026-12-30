@@ -116,8 +116,6 @@ String messageContentPreview(ChatMessageRes message) {
 class ChatMessage extends StatefulWidget {
   // 消息对象
   final ChatMessageRes message;
-  // 列表滚动控制器
-  final ScrollController scrollController;
   // 转发消息事件
   final void Function(ChatMessageRes, UserContactRes) onShareMessage;
   // 语音/视频通话事件
@@ -138,7 +136,6 @@ class ChatMessage extends StatefulWidget {
   const ChatMessage({
     super.key,
     required this.message,
-    required this.scrollController,
     required this.onShareMessage,
     required this.onVideoOrVoiceCall,
     this.multiSelectMode = false,
@@ -440,7 +437,11 @@ class _ChatMessageState extends State<ChatMessage> {
               final saveDir = Directory('${dir?.path ?? '/Downloads'}/zchat_app');
               await saveDir.create(recursive: true);
               final savePath = '${saveDir.path}/$safeName';
-              await Dio().download(fileUrl, savePath);
+              await Dio().download(
+                fileUrl,
+                savePath,
+                options: Options(headers: tokenManager.authHeaders),
+              );
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -533,6 +534,7 @@ class _ChatMessageState extends State<ChatMessage> {
                   borderRadius: .circular(8.r),
                   child: Image.network(
                     coverUrl,
+                    headers: tokenManager.authHeaders,
                     fit: BoxFit.fitWidth,
                     cacheWidth: _imageCacheWidth,
                     errorBuilder: (ctx, _, _) => Container(
@@ -571,7 +573,7 @@ class _ChatMessageState extends State<ChatMessage> {
         fileUrl += fileName.substring(index);
       }
     }
-    return tokenManager.withToken(fileUrl);
+    return fileUrl;
   }
 
   // 构建图片消息
@@ -591,6 +593,7 @@ class _ChatMessageState extends State<ChatMessage> {
               borderRadius: .circular(8.r),
               child: Image.network(
                 imageUrl,
+                headers: tokenManager.authHeaders,
                 fit: BoxFit.fitWidth,
                 cacheWidth: _imageCacheWidth,
               ),
@@ -617,7 +620,10 @@ class _ChatMessageState extends State<ChatMessage> {
       if (!mounted) return;
       Response<List<int>> response = await Dio().get(
         imageUrl,
-        options: Options(responseType: ResponseType.bytes),
+        options: Options(
+          responseType: ResponseType.bytes,
+          headers: tokenManager.authHeaders,
+        ),
       );
       final data = response.data;
       if (data == null) {
@@ -657,7 +663,10 @@ class _ChatMessageState extends State<ChatMessage> {
               ]);
             },
             child: PhotoView(
-              imageProvider: NetworkImage(imageUrl),
+              imageProvider: NetworkImage(
+                imageUrl,
+                headers: tokenManager.authHeaders,
+              ),
               minScale: PhotoViewComputedScale.contained,
               maxScale: PhotoViewComputedScale.covered * 2,
               heroAttributes: PhotoViewHeroAttributes(

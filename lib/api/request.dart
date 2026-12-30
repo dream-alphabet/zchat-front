@@ -16,6 +16,7 @@ class DioRequest {
   DioRequest() {
     // 设置基础地址和超时时间
     _dio.options.baseUrl = GlobalConstants.baseUrl;
+    _dio.options.connectTimeout = Duration(seconds: GlobalConstants.timeout);
     _dio.options.sendTimeout = Duration(seconds: GlobalConstants.timeout);
     _dio.options.receiveTimeout = Duration(seconds: GlobalConstants.timeout);
 
@@ -49,7 +50,7 @@ class DioRequest {
             ),
           );
         },
-        onError: (error, handler) {
+        onError: (error, handler) async {
           print('error, statusCode: ${error.response?.statusCode}');
           if (error.response?.statusCode == 401) {
             final failedToken = error.requestOptions.extra['authToken']
@@ -58,7 +59,7 @@ class DioRequest {
             // 旧请求晚到的 401 不能清掉用户刚重新登录的新 token
             if ((failedToken ?? '') == currentToken) {
               // 清理本地 token、内存 store 与旧 WebSocket，避免重新登录后带出旧账号数据
-              clearLocalSession();
+              await clearLocalSession();
               if (!_handlingUnauthorized) {
                 _handlingUnauthorized = true;
                 final ctx = globalNavigatorKey.currentContext;

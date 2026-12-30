@@ -78,7 +78,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       _contactType,
     );
     if (contact == null) {
-      return '';
+      // 被对方删除后联系人列表不再包含对方，但历史会话仍可显示对方昵称
+      return _contactInfo?.contactName ?? '';
     }
     return contact.contactName;
   }
@@ -263,9 +264,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         final filename = file.name;
         // 文件类型
         final fileType = _getFileType(filePath);
-        // 校验文件大小
+        // 校验文件大小（单个超限只跳过它，不影响后面选中的文件）
         if (!_validateFileSize(fileType, fileSize)) {
-          return;
+          continue;
         }
         final multipart = await MultipartFile.fromFile(
           filePath,
@@ -693,7 +694,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           });
         }
         setState(() {
-          _msgList.insert(0, msg);
+          if (!_msgList.any((m) => m.messageId == msg.messageId)) {
+            _msgList.insert(0, msg);
+          }
         });
         // 如果滚动offset大于200，说明当前用户正在浏览历史消息，不应滚动到底部
         if (_msgListController.offset < 200.w) {
@@ -736,11 +739,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     }
   }
 
-  // 获取消息列表
-  Future<void> _getMsgList({bool clear = false, int? page}) async {
+  // 获取消息列表，返回是否加载成功（失败时调用方不再继续翻页）
+  Future<bool> _getMsgList({bool clear = false, int? page}) async {
     // 清空重载（回到最新/定位）必须绕开旧的 _hasMore 和 _isLoading 状态
     if (!clear && (_isLoading || !_hasMore)) {
-      return;
+      return false;
     }
     final requestSeq = ++_msgRequestSeq;
     _isLoading = true;
@@ -763,20 +766,21 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           maxMessageId: _maxMessageId,
         ),
       );
-      if (!mounted || requestSeq != _msgRequestSeq) return;
+      if (!mounted || requestSeq != _msgRequestSeq) return false;
       final list = res.list.map((msg) => ChatMessageRes.fromJson(msg)).toList();
       if (list.isEmpty) {
         _hasMore = false;
-        return;
+        return true;
       }
-      // 根据messageId从大到小排序
-      list.sort((a, b) => b.messageId - a.messageId);
-      _msgList = [..._msgList, ...list];
+      // 与本地已插入的实时/发送消息按 messageId 去重合并，保持从大到小排序
+      _msgList = mergeMessagesById(_msgList, list);
       setState(() {});
+      return true;
     } catch (e) {
-      if (requestSeq != _msgRequestSeq) return;
+      if (requestSeq != _msgRequestSeq) return false;
       // 请求失败（request.dart已弹出错误提示），打印日志便于排查
       print('加载消息列表失败: $e');
+      return false;
     } finally {
       // 只有最新请求才能复位加载状态，避免旧请求覆盖新加载状态
       if (requestSeq == _msgRequestSeq) {
@@ -847,8 +851,12 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       if (!mounted) return;
       // 从目标页加载，如果目标消息不在该页则向前翻页查找（防止期间有新消息导致页码偏移）
       while (true) {
-        await _getMsgList(clear: true, page: pageNum);
+        final ok = await _getMsgList(clear: true, page: pageNum);
         if (!mounted) return;
+        if (!ok) {
+          // 加载失败直接回退到最新消息，避免一路失败还继续往前翻上百页
+          throw Exception('加载消息列表失败');
+        }
         if (_msgList.any((m) => m.messageId == targetMessageId)) {
           break;
         }
@@ -1265,7 +1273,6 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
               message.messageType != MessageTypeEnum.rtcSignal.type;
           Widget msg = ChatMessage(
             message: message,
-            scrollController: _msgListController,
             onShareMessage: _shareMessage,
             onVideoOrVoiceCall: _onVideoOrVoiceCall,
             onRecalled: _onMessageRecalled,
@@ -2004,6 +2011,17 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                       onTap: () async {
                         // 如果双方是好友关系，跳转到联系人信息
                         if (_contactType == UserContactTypeEnum.user) {
+                          // 被对方删除后只保留只读历史，允许直接移除该会话
+                          if (_contactInfo?.contactStatus ==
+                              UserContactStatusEnum.beDeleted) {
+                            showPromptDialog(
+                              context,
+                              showCancel: true,
+                              '是否删除该会话',
+                              onConfirm: _delContact,
+                            );
+                            return;
+                          }
                           Navigator.pushNamed(
                             context,
                             RoutePath.contactInfo,
@@ -2051,7 +2069,19 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                   ],
                 ),
               ),
-              if (_contactInfo?.groupStatus != GroupStatusEnum.dissolve)
+              if (_contactInfo?.contactStatus ==
+                  UserContactStatusEnum.beDeleted)
+                Container(
+                  width: double.infinity,
+                  padding: EdgeInsets.symmetric(vertical: 16.w),
+                  alignment: Alignment.center,
+                  color: const Color.fromRGBO(247, 247, 247, 1),
+                  child: Text(
+                    '你已被对方删除，无法发送消息',
+                    style: TextStyle(fontSize: 13.sp, color: Colors.grey),
+                  ),
+                )
+              else if (_contactInfo?.groupStatus != GroupStatusEnum.dissolve)
                 _multiSelect ? _buildMergeForwardBar() : _buildBottom(),
             ],
           ),

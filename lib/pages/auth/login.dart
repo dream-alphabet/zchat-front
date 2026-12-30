@@ -76,7 +76,7 @@ class _LoginPageState extends State<LoginPage> {
         ),
       );
       // 存储token
-      tokenManager.setToken(res.token);
+      await tokenManager.setToken(res.token);
       ToastUtils.showGlobalToast(msg: '登录成功');
       // 跳转到主页
       Navigator.pushNamedAndRemoveUntil(
