@@ -7,6 +7,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/pages/chat/call_state_mixin.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 语音通话页面
 class VoiceCallPage extends StatefulWidget {
@@ -54,23 +55,26 @@ class _VoiceCallPageState extends State<VoiceCallPage> with CallStateMixin<Voice
     required VoidCallback onTap,
     required IconData icon,
     required bool active,
+    String? label,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 50.w,
-        height: 50.w,
-        decoration: BoxDecoration(
-          shape: .circle,
-          color: active
-              ? Colors.black.withOpacity(0.4)
-              : Colors.white.withOpacity(0.9),
-        ),
-        alignment: .center,
-        child: Icon(
-          icon,
-          color: active ? Colors.white : Colors.black,
-          size: 24.w,
+    // 开=深色半透明底白图标；关=红色底白图标（与微信/主流通话一致，关闭就是红斜杠）
+    return Semantics(
+      button: true,
+      label: label ?? '',
+      child: InkResponse(
+        onTap: onTap,
+        radius: 28.w,
+        child: Container(
+          width: 50.w,
+          height: 50.w,
+          decoration: BoxDecoration(
+            shape: .circle,
+            color: active
+                ? Colors.black.withValues(alpha: 0.4)
+                : AppColors.danger,
+          ),
+          alignment: .center,
+          child: Icon(icon, color: Colors.white, size: 24.w),
         ),
       ),
     );
@@ -82,6 +86,7 @@ class _VoiceCallPageState extends State<VoiceCallPage> with CallStateMixin<Voice
       onTap: toggleMic,
       icon: isMicOn ? Icons.mic : Icons.mic_off,
       active: isMicOn,
+      label: isMicOn ? '关闭麦克风' : '打开麦克风',
     );
   }
 

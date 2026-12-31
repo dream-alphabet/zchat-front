@@ -16,6 +16,7 @@ import 'package:zchat/widgets/chat_blank.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 新的朋友
 class NewFriendPage extends StatefulWidget {
@@ -143,7 +144,7 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
     return SliverToBoxAdapter(
       child: Padding(
         padding: EdgeInsetsGeometry.only(top: 60.w),
-        child: ChatBlank(msg: '快去寻找好友吧!'),
+        child: ChatBlank(msg: '还没有新的朋友申请'),
       ),
     );
   }
@@ -171,45 +172,51 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
             },
             child: Container(
               decoration: BoxDecoration(
-                color: const Color.fromRGBO(242, 242, 242, 1),
-                borderRadius: BorderRadius.circular(8.r),
+                color: AppColors.primary,
+                borderRadius: BorderRadius.circular(AppRadius.pill.r),
               ),
-              padding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 8.w),
+              padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
               child: Text(
                 '验证',
-                style: TextStyle(fontSize: 15.sp, color: Colors.black),
+                style: TextStyle(
+                  fontSize: 13.sp,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
               ),
             ),
           )
         : Text(
             ContactApplyStatusEnum.getStatusText(apply.status),
             style: TextStyle(
-              fontSize: 16.sp,
-              color: const Color.fromRGBO(119, 119, 119, 1),
+              fontSize: 13.sp,
+              color: AppPalette.of(context).textSecondary,
             ),
           );
   }
 
   // 申请列表项
   Widget _buildApplyListItem(ContactApplyRes apply, bool showBorder) {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.only(left: 15.w),
+      color: palette.surface,
+      padding: EdgeInsets.only(left: 16.w),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
-        spacing: 15.w,
+        spacing: 12.w,
         children: [
           // 头像
-          ContactAvatar(contactId: apply.applyUserId),
+          ContactAvatar(contactId: apply.applyUserId, size: 44),
           Expanded(
             child: Container(
-              padding: EdgeInsets.symmetric(vertical: 10.w),
+              padding: EdgeInsets.symmetric(vertical: 12.h),
               decoration: BoxDecoration(
                 border: Border(
                   bottom: showBorder
                       ? BorderSide(
-                          color: const Color.fromRGBO(232, 232, 232, 1),
-                          width: 1.w,
+                          color: palette.divider,
+                          width: 0.5,
                         )
                       : BorderSide.none,
                 ),
@@ -222,7 +229,7 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Column(
-                    spacing: 4.w,
+                    spacing: 4.h,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // 如果是群聊，额外显示群聊名称
@@ -230,19 +237,23 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
                         Text(
                           apply.groupName ?? '',
                           style: TextStyle(
-                            fontSize: 16.sp,
-                            color: const Color.fromRGBO(20, 134, 237, 1),
+                            fontSize: 13.sp,
+                            color: AppColors.primary,
                           ),
                         ),
                       Text(
                         apply.contactName,
-                        style: TextStyle(fontSize: 16.sp, color: Colors.black),
+                        style: TextStyle(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w500,
+                          color: palette.textPrimary,
+                        ),
                       ),
                       Text(
                         apply.applyInfo,
                         style: TextStyle(
-                          fontSize: 14.sp,
-                          color: const Color.fromRGBO(119, 119, 119, 1),
+                          fontSize: 13.sp,
+                          color: palette.textSecondary,
                         ),
                       ),
                     ],
@@ -283,34 +294,25 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(247, 247, 247, 1),
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(247, 247, 247, 1),
-          // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-      body: SafeArea(
-        child: CustomScrollView(
-          controller: _scrollController,
-          slivers: [
-            SliverToBoxAdapter(
-              child: PageHeader(
-                title: '新的朋友',
-                showLeftBackIcon: true,
-                showRightIcon: false,
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+              SliverToBoxAdapter(
+                child: PageHeader(
+                  title: '新的朋友',
+                  showLeftBackIcon: true,
+                  showRightIcon: false,
+                ),
               ),
-            ),
-            _applyList.isEmpty ? _buildEmpty() : _buildApplyList(),
-          ],
+              _applyList.isEmpty ? _buildEmpty() : _buildApplyList(),
+            ],
+          ),
         ),
       ),
     );

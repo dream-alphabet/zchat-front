@@ -8,6 +8,7 @@ import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/session.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 好友备注
 class FriendRemarkPage extends StatefulWidget {
@@ -84,25 +85,30 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
       child: Row(
         mainAxisAlignment: .spaceBetween,
         children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.pop(context);
-            },
-            child: Text('取消'),
-          ),
-          GestureDetector(
-            onTap: _updateRemark,
-            child: Container(
-              decoration: BoxDecoration(
-                color: Color.fromRGBO(20, 134, 237, 1),
-                borderRadius: .circular(8.r),
-              ),
-              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.w),
-              child: Text(
-                '完成',
-                style: TextStyle(color: Colors.white),
+          Semantics(
+            button: true,
+            label: '取消',
+            child: InkWell(
+              onTap: () {
+                Navigator.pop(context);
+              },
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 10.h),
+                child: Text(
+                  '取消',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    color: AppPalette.of(context).textPrimary,
+                  ),
+                ),
               ),
             ),
+          ),
+          PrimaryButton(
+            text: '完成',
+            height: 36,
+            fontSize: 15,
+            onPressed: _updateRemark,
           ),
         ],
       ),
@@ -111,18 +117,16 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
 
   // 构建输入框
   Widget _buildInput() {
+    final palette = AppPalette.of(context);
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 10.w),
+      padding: EdgeInsetsGeometry.symmetric(horizontal: 16.w),
       child: Column(
         crossAxisAlignment: .start,
-        spacing: 5.w,
+        spacing: 8.h,
         children: [
-          Padding(
-            padding: EdgeInsetsGeometry.only(left: 10.w),
-            child: Text(
-              '备注',
-              style: TextStyle(color: Color.fromRGBO(110, 110, 110, 1)),
-            ),
+          Text(
+            '备注',
+            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
           ),
           TextField(
             controller: _remarkController,
@@ -131,22 +135,24 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
                 _remark = value;
               });
             },
+            style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
             decoration: InputDecoration(
               filled: true,
-              fillColor: Color.fromRGBO(247, 247, 247, 1),
+              fillColor: palette.inputBg,
               hintText: '添加备注',
               hintStyle: TextStyle(
-                color: const Color.fromRGBO(122, 122, 122, 1),
-                fontSize: 16.sp,
+                color: palette.textHint,
+                fontSize: 15.sp,
               ),
               constraints: BoxConstraints(),
               contentPadding: EdgeInsets.symmetric(
-                horizontal: 10.w,
-                vertical: 8.w,
+                horizontal: 14.w,
+                vertical: 12.h,
               ),
+              isDense: true,
               border: OutlineInputBorder(
                 borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(8.r),
+                borderRadius: BorderRadius.circular(AppRadius.lg.r),
               ),
             ),
           ),
@@ -157,33 +163,28 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white,
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.white,
-          // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildTopBtns(),
-            SizedBox(height: 30.w),
-            Text(
-              '设置备注',
-              style: TextStyle(fontSize: 22.sp, fontWeight: .w500),
-            ),
-            SizedBox(height: 30.w),
-            _buildInput(),
-          ],
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              _buildTopBtns(),
+              SizedBox(height: 24.h),
+              Text(
+                '设置备注',
+                style: TextStyle(
+                  fontSize: 20.sp,
+                  fontWeight: .w600,
+                  color: palette.textPrimary,
+                ),
+              ),
+              SizedBox(height: 24.h),
+              _buildInput(),
+            ],
+          ),
         ),
       ),
     );

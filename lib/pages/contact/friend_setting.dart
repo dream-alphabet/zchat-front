@@ -12,6 +12,7 @@ import 'package:zchat/stores/session.dart';
 import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/widgets/wechat_switch.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 好友设置
 class FriendSettingPage extends StatefulWidget {
@@ -111,19 +112,20 @@ class _FriendSettingPageState extends State<FriendSettingPage> {
     GestureTapCallback? onTap,
     bool showBorder = false,
   }) {
+    final palette = AppPalette.of(context);
     return InkClick(
       onTap: onTap,
-      backgroundColor: Colors.white,
+      backgroundColor: palette.surface,
       child: Container(
         width: double.infinity,
-        margin: EdgeInsets.symmetric(horizontal: 15.w),
-        padding: EdgeInsets.symmetric(vertical: 10.w),
+        margin: EdgeInsets.symmetric(horizontal: 16.w),
+        padding: EdgeInsets.symmetric(vertical: 14.h),
         decoration: BoxDecoration(
           border: Border(
             bottom: showBorder
                 ? BorderSide(
-                    width: 1.w,
-                    color: Color.fromRGBO(237, 237, 237, 1),
+                    width: 0.5,
+                    color: palette.divider,
                   )
                 : .none,
           ),
@@ -144,11 +146,17 @@ class _FriendSettingPageState extends State<FriendSettingPage> {
       Row(
         mainAxisAlignment: .spaceBetween,
         children: [
-          Text(text),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 15.sp,
+              color: AppPalette.of(context).textPrimary,
+            ),
+          ),
           Icon(
             MyIcon.arrowRight,
             size: 16.sp,
-            color: Color.fromRGBO(174, 174, 174, 1),
+            color: AppPalette.of(context).arrowRight,
           ),
         ],
       ),
@@ -164,44 +172,40 @@ class _FriendSettingPageState extends State<FriendSettingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: '朋友设置',
-              showLeftBackIcon: true,
-              backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-              showRightIcon: false,
-              showBorder: false,
-            ),
-            _buildNavigateRow('备注', RoutePath.friendRemark, showBorder: true),
-            _buildRow(
-              showBorder: true,
-              Row(
-                mainAxisAlignment: .spaceBetween,
-                children: [
-                  Text('消息免打扰'),
-                  WeChatSwitch(value: _disturb, onChanged: _toggleDisturb),
-                ],
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              PageHeader(
+                title: '朋友设置',
+                showLeftBackIcon: true,
+                showRightIcon: false,
+                showBorder: true,
               ),
-            ),
-            _buildNavigateRow('朋友权限', RoutePath.friendAuthority),
-          ],
+              _buildNavigateRow('备注', RoutePath.friendRemark, showBorder: true),
+              _buildRow(
+                showBorder: true,
+                Row(
+                  mainAxisAlignment: .spaceBetween,
+                  children: [
+                    Text(
+                      '消息免打扰',
+                      style: TextStyle(
+                        fontSize: 15.sp,
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    WeChatSwitch(value: _disturb, onChanged: _toggleDisturb),
+                  ],
+                ),
+              ),
+              _buildNavigateRow('朋友权限', RoutePath.friendAuthority),
+            ],
+          ),
         ),
       ),
     );

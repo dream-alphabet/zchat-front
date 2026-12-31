@@ -9,6 +9,7 @@ import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 我在群里的昵称
 class GroupNicknamePage extends StatefulWidget {
@@ -126,7 +127,7 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
                   }) => const SizedBox.shrink(),
               decoration: InputDecoration(
                 hintText: '请输入昵称',
-                hintStyle: TextStyle(color: Color.fromRGBO(174, 174, 174, 1)),
+                hintStyle: TextStyle(color: AppPalette.of(context).textHint, fontSize: 15.sp),
                 border: InputBorder.none,
               ),
             ),
@@ -138,48 +139,28 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
 
   // 完成按钮
   Widget _buildFinishBtn() {
-    return GestureDetector(
-      onTap: _updateGroupNickname,
-      child: Container(
-        width: 100.w,
-        decoration: BoxDecoration(
-          color: const Color.fromRGBO(20, 134, 237, 1),
-          borderRadius: BorderRadius.circular(8.r),
-        ),
-        padding: EdgeInsets.symmetric(vertical: 12.w),
-        alignment: Alignment.center,
-        child: Text(
-          '完成',
-          style: TextStyle(fontSize: 16.sp, color: Colors.white),
-        ),
-      ),
+    return PrimaryButton(
+      text: '完成',
+      width: 120.w,
+      height: 44,
+      onPressed: _updateGroupNickname,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white, // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.white, // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
             PageHeader(
               title: '',
               showLeftBackIcon: true,
               showBorder: false,
-              backgroundColor: Colors.white,
               showRightIcon: false,
             ),
             SizedBox(height: 40.w),
@@ -189,9 +170,10 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
             Expanded(child: SizedBox()),
             SizedBox(height: 20.w),
             _buildFinishBtn(),
-            SizedBox(height: 20.w),
+            SizedBox(height: 20.h),
           ],
         ),
+      ),
       ),
     );
   }

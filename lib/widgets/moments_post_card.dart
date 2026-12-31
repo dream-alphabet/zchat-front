@@ -11,7 +11,10 @@ import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/token.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/pages/chat/widgets/video_preview.dart';
+import 'package:zchat/widgets/app_menu.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/widgets/dialog.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 朋友圈动态卡片（首页和个人动态页共用）
 class MomentsPostCard extends StatefulWidget {
@@ -40,6 +43,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
   int _commentPage = 1;
   // SelectableText焦点控制器
   final _textFocusNode = FocusNode();
+  final _commentController = TextEditingController();
   // 上下文菜单悬浮覆盖层
   OverlayEntry? _contextMenuOverlay;
 
@@ -98,98 +102,113 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
     String? replyToUserId,
     String? replyToNickname,
   }) {
-    final controller = TextEditingController();
+    _commentController.clear();
+    // 由 StatefulBuilder 驱动重建，提交期间按钮显示加载并禁用
     bool submitting = false;
     final hintText = replyToNickname != null ? '回复 $replyToNickname' : '评论';
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: AppPalette.of(context).surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(12.r)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16.r)),
       ),
       builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: EdgeInsets.only(
-              bottom: MediaQuery.of(ctx).viewInsets.bottom,
-              left: 16.w,
-              right: 16.w,
-              top: 16.w,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: controller,
-                  autofocus: true,
-                  maxLines: 3,
-                  minLines: 1,
-                  decoration: InputDecoration(
-                    hintText: hintText,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.r),
-                      borderSide: BorderSide(color: Colors.black),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(8.r),
-                      borderSide: BorderSide(color: Colors.black),
-                    ),
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: 12.w,
-                      vertical: 10.w,
-                    ),
-                  ),
+        final palette = AppPalette.of(ctx);
+        return StatefulBuilder(
+          builder: (ctx, setSheetState) {
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: MediaQuery.of(ctx).viewInsets.bottom,
+                  left: 16.w,
+                  right: 16.w,
+                  top: 16.w,
                 ),
-                SizedBox(height: 12.w),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () async {
-                      if (submitting) return;
-                      final content = controller.text.trim();
-                      if (content.isEmpty) {
-                        ToastUtils.showGlobalToast(msg: '评论内容不能为空');
-                        return;
-                      }
-                      submitting = true;
-                      try {
-                        final comment = await addCommentApi(
-                          postId: post.postId,
-                          content: content,
-                          parentId: parentId,
-                          replyToUserId: replyToUserId,
-                        );
-                        if (!mounted || !ctx.mounted) return;
-                        setState(() {
-                          post.commentList.add(comment);
-                          post.commentCount += 1;
-                        });
-                        Navigator.pop(ctx);
-                      } catch (_) {
-                        // request.dart 已弹提示
-                      } finally {
-                        submitting = false;
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Color.fromRGBO(20, 134, 237, 1),
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8.r),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: _commentController,
+                      autofocus: true,
+                      maxLines: 3,
+                      minLines: 1,
+                      style: TextStyle(
+                        fontSize: 15.sp,
+                        color: palette.textPrimary,
                       ),
-                      padding: EdgeInsets.symmetric(vertical: 12.w),
+                      decoration: InputDecoration(
+                        filled: true,
+                        fillColor: palette.inputBg,
+                        hintText: hintText,
+                        hintStyle: TextStyle(
+                          color: palette.textHint,
+                          fontSize: 15.sp,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.lg.r),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.lg.r),
+                          borderSide: BorderSide(
+                            color: AppColors.primary,
+                            width: 1.w,
+                          ),
+                        ),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 12.w,
+                          vertical: 10.w,
+                        ),
+                      ),
                     ),
-                    child: Text('发送', style: TextStyle(fontSize: 16.sp)),
-                  ),
+                    SizedBox(height: 12.w),
+                    SizedBox(
+                      width: double.infinity,
+                      child: PrimaryButton(
+                        text: '发送',
+                        busy: submitting,
+                        onPressed: () async {
+                          if (submitting) return;
+                          final content = _commentController.text.trim();
+                          if (content.isEmpty) {
+                            ToastUtils.showGlobalToast(msg: '评论内容不能为空');
+                            return;
+                          }
+                          setSheetState(() => submitting = true);
+                          try {
+                            final comment = await addCommentApi(
+                              postId: post.postId,
+                              content: content,
+                              parentId: parentId,
+                              replyToUserId: replyToUserId,
+                            );
+                            if (!mounted) return;
+                            setState(() {
+                              post.commentList.add(comment);
+                              post.commentCount += 1;
+                            });
+                            // 弹层已关闭时评论仍已提交成功，回写卡片但不再 pop
+                            if (ctx.mounted) Navigator.pop(ctx);
+                          } catch (_) {
+                            // request.dart 已弹提示
+                          } finally {
+                            if (ctx.mounted) {
+                              setSheetState(() => submitting = false);
+                            }
+                          }
+                        },
+                      ),
+                    ),
+                    SizedBox(height: 16.w),
+                  ],
                 ),
-                SizedBox(height: 16.w),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
-    ).whenComplete(controller.dispose);
+    );
   }
 
   // 删除评论
@@ -213,79 +232,45 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
     }
   }
 
-  // 显示删除评论确认弹窗
+  // 显示删除评论确认弹窗（自定义 AppDialog）
   void _showDeleteCommentDialog(MomentsCommentItem comment) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('删除评论'),
-        content: Text('确定要删除这条评论吗？'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('取消')),
-          TextButton(
-            onPressed: () {
-              Navigator.pop(ctx);
-              _deleteComment(comment);
-            },
-            child: Text('删除', style: TextStyle(color: Colors.red)),
-          ),
-        ],
-      ),
+    showPromptDialog(
+      context,
+      '确定要删除这条评论吗？',
+      showCancel: true,
+      confirmText: '删除',
+      destructive: true,
+      onConfirm: () => _deleteComment(comment),
     );
   }
 
-  // 显示操作菜单（点赞/评论）
+  // 打开中的自定义操作菜单关闭回调，dispose 时兜底关闭避免透明遮罩残留
+  VoidCallback? _closeAppMenu;
+
+  // 显示操作菜单（点赞/评论）：自定义 showAppMenu（替代 showMenu）
   void _showActionMenu(Offset position) {
-    final RenderBox overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox;
-    final items = <PopupMenuEntry<String>>[
-      PopupMenuItem(
-        value: 'like',
-        child: Row(
-          mainAxisAlignment: .center,
-          spacing: 10.w,
-          children: [
-            Icon(
-              post.liked ? Icons.favorite : Icons.favorite_border,
-              color: post.liked ? Colors.red : Colors.white,
-              size: 20.w,
-            ),
-            Text(
-              post.liked ? '取消点赞' : '点赞',
-              style: TextStyle(color: Colors.white),
-            ),
-          ],
+    _closeAppMenu?.call();
+    _closeAppMenu = showAppMenu(
+      context,
+      position,
+      [
+        AppMenuItem(
+          label: post.liked ? '取消点赞' : '点赞',
+          icon: post.liked ? Icons.favorite : Icons.favorite_border,
+          iconColor: post.liked
+              ? AppColors.danger
+              : AppPalette.of(context).textPrimary,
+          onTap: _toggleLike,
         ),
-      ),
-      PopupMenuItem(
-        value: 'comment',
-        child: Row(
-          mainAxisAlignment: .center,
-          spacing: 10.w,
-          children: [
-            Icon(Icons.comment_outlined, size: 20.w, color: Colors.white),
-            Text('评论', style: TextStyle(color: Colors.white)),
-          ],
+        AppMenuItem(
+          label: '评论',
+          icon: Icons.comment_outlined,
+          iconColor: AppPalette.of(context).textPrimary,
+          onTap: _showCommentInput,
         ),
-      ),
-    ];
-    showMenu<String>(
-      context: context,
-      color: Color.fromRGBO(87, 87, 87, 1),
-      position: RelativeRect.fromLTRB(
-        position.dx,
-        position.dy,
-        overlay.size.width - position.dx,
-        overlay.size.height - position.dy,
-      ),
-      items: items,
-    ).then((value) {
-      if (value == 'like') {
-        _toggleLike();
-      } else if (value == 'comment') {
-        _showCommentInput();
-      }
-    });
+      ],
+      width: 190,
+    );
   }
 
   // 生成唯一Hero tag
@@ -385,7 +370,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                 height: imgSize,
                 color: isVideo
                     ? Colors.black
-                    : Color.fromRGBO(237, 237, 237, 1),
+                    : AppPalette.of(context).inputBg,
               ),
             ),
           );
@@ -427,19 +412,20 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
         : likeList;
     final hasMore = totalCount > 5;
 
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.w),
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
       decoration: BoxDecoration(
-        color: Color.fromRGBO(245, 245, 245, 1),
-        borderRadius: BorderRadius.circular(4.r),
+        color: palette.inputBg,
+        borderRadius: BorderRadius.circular(AppRadius.md.r),
       ),
       child: Wrap(
         spacing: 4.w,
         runSpacing: 4.w,
         crossAxisAlignment: .center,
         children: [
-          Icon(Icons.favorite, size: 16.w, color: Colors.red),
+          Icon(Icons.favorite, size: 16.w, color: AppColors.danger),
           ...displayList.map((like) {
             final contact = _userContactController.getUserContact(like.userId);
             final name = contact?.contactName ?? like.nickname;
@@ -447,7 +433,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
               name,
               style: TextStyle(
                 fontSize: 14.sp,
-                color: Color.fromRGBO(87, 107, 149, 1),
+                color: AppColors.primary,
               ),
             );
           }),
@@ -459,8 +445,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
               child: Text(
                 _likesExpanded ? '收起' : '...等$totalCount人',
                 style: TextStyle(
-                  fontSize: 14.sp,
-                  color: Color.fromRGBO(167, 167, 167, 1),
+                  fontSize: 13.sp,
+                  color: palette.textHint,
                 ),
               ),
             ),
@@ -468,8 +454,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             Text(
               '仅显示最新${likeList.length}人',
               style: TextStyle(
-                fontSize: 14.sp,
-                color: Color.fromRGBO(167, 167, 167, 1),
+                fontSize: 13.sp,
+                color: palette.textHint,
               ),
             ),
         ],
@@ -491,12 +477,13 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
         : commentList;
     final hasMore = totalComments > 3;
 
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.w),
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.h),
       decoration: BoxDecoration(
-        color: Color.fromRGBO(245, 245, 245, 1),
-        borderRadius: BorderRadius.circular(4.r),
+        color: palette.inputBg,
+        borderRadius: BorderRadius.circular(AppRadius.md.r),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -523,8 +510,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                       TextSpan(
                         text: commenterName,
                         style: TextStyle(
-                          fontSize: 14.sp,
-                          color: Color.fromRGBO(87, 107, 149, 1),
+                          fontSize: 13.sp,
+                          color: AppColors.primary,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -533,8 +520,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                         TextSpan(
                           text: ' 回复 ',
                           style: TextStyle(
-                            fontSize: 14.sp,
-                            color: Colors.black,
+                            fontSize: 13.sp,
+                            color: palette.textSecondary,
                           ),
                         ),
                         TextSpan(
@@ -544,15 +531,15 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                                   ?.contactName ??
                               comment.replyToNickname!,
                           style: TextStyle(
-                            fontSize: 14.sp,
-                            color: Color.fromRGBO(87, 107, 149, 1),
+                            fontSize: 13.sp,
+                            color: AppColors.primary,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                       TextSpan(
                         text: ': ${comment.content}',
-                        style: TextStyle(fontSize: 14.sp, color: Colors.black),
+                        style: TextStyle(fontSize: 13.sp, color: palette.textPrimary),
                       ),
                     ],
                   ),
@@ -570,8 +557,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                 child: Text(
                   _commentsExpanded ? '收起' : '展开全部$totalComments条评论',
                   style: TextStyle(
-                    fontSize: 14.sp,
-                    color: Color.fromRGBO(167, 167, 167, 1),
+                    fontSize: 13.sp,
+                    color: palette.textHint,
                   ),
                 ),
               ),
@@ -584,8 +571,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                 child: Text(
                   _isLoadingComments ? '加载中...' : '查看更多评论',
                   style: TextStyle(
-                    fontSize: 14.sp,
-                    color: Color.fromRGBO(87, 107, 149, 1),
+                    fontSize: 13.sp,
+                    color: AppColors.primary,
                   ),
                 ),
               ),
@@ -677,13 +664,15 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
     if (contact != null) {
       contactName = contact.contactName;
     }
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 12.w),
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
       decoration: BoxDecoration(
+        color: palette.surface,
         border: Border(
           bottom: BorderSide(
-            color: Color.fromRGBO(237, 237, 237, 1),
+            color: palette.divider,
             width: 0.5,
           ),
         ),
@@ -696,7 +685,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             onTap: _goToContactInfo,
             child: ContactAvatar(contactId: post.userId, size: 40),
           ),
-          SizedBox(width: 10.w),
+          SizedBox(width: 12.w),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -709,8 +698,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                     contactName,
                     style: TextStyle(
                       fontSize: 15.sp,
-                      fontWeight: FontWeight.w500,
-                      color: Color.fromRGBO(87, 107, 149, 1),
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
                     ),
                   ),
                 ),
@@ -728,7 +717,11 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                         _showContextMenu();
                       }
                     },
-                    style: TextStyle(fontSize: 16.sp, color: Colors.black),
+                    style: TextStyle(
+                      fontSize: 15.sp,
+                      height: 1.45,
+                      color: palette.textPrimary,
+                    ),
                   ),
                 if (post.mediaList.isNotEmpty) _buildImageGrid(),
                 Row(
@@ -738,26 +731,30 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                       _formatTime(post.createTime),
                       style: TextStyle(
                         fontSize: 12.sp,
-                        color: Color.fromRGBO(167, 167, 167, 1),
+                        color: palette.textHint,
                       ),
                     ),
                     const Spacer(),
-                    GestureDetector(
-                      onTapDown: (details) =>
-                          _showActionMenu(details.globalPosition),
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 8.w,
-                          vertical: 4.w,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Color.fromRGBO(245, 245, 245, 1),
-                          borderRadius: BorderRadius.circular(4.r),
-                        ),
-                        child: Icon(
-                          Icons.more_horiz,
-                          size: 18.sp,
-                          color: Color.fromRGBO(167, 167, 167, 1),
+                    Semantics(
+                      button: true,
+                      label: '动态操作',
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(6.r),
+                        onTapDown: (details) =>
+                            _showActionMenu(details.globalPosition),
+                        child: Container(
+                          width: 44.w,
+                          height: 36.h,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: palette.inputBg,
+                            borderRadius: BorderRadius.circular(AppRadius.md.r),
+                          ),
+                          child: Icon(
+                            Icons.more_horiz,
+                            size: 20.sp,
+                            color: palette.textSecondary,
+                          ),
                         ),
                       ),
                     ),
@@ -775,9 +772,12 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
 
   @override
   void dispose() {
+    _closeAppMenu?.call();
+    _closeAppMenu = null;
     _contextMenuOverlay?.remove();
     _contextMenuOverlay = null;
     _textFocusNode.dispose();
+    _commentController.dispose();
     super.dispose();
   }
 }

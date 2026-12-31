@@ -17,6 +17,8 @@ import 'package:zchat/model/contact.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/modal.dart';
+import 'package:zchat/theme/app_theme.dart';
+import 'package:zchat/widgets/dialog.dart';
 
 // 朋友圈发布页面
 class MomentsPublishPage extends StatefulWidget {
@@ -155,48 +157,69 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
     }
   }
 
+  // 取消发布：有内容时先确认，避免误触丢草稿
+  Future<void> _cancelPublish() async {
+    // 发布请求已发出，退出页面无法中止它，直接拦住避免"确认放弃后后台仍发布成功"
+    if (_isPublishing) {
+      ToastUtils.showGlobalToast(msg: '正在发布，请稍候');
+      return;
+    }
+    if (_isEmpty) {
+      Navigator.pop(context);
+      return;
+    }
+    final ok = await showPromptDialog(
+      context,
+      '放弃这条动态？',
+      showCancel: true,
+      confirmText: '放弃',
+      destructive: true,
+    );
+    if (ok == true && mounted) {
+      Navigator.pop(context);
+    }
+  }
+
   // 构建顶部区域
   Widget _buildTop() {
+    final palette = AppPalette.of(context);
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 15.w, vertical: 10.w),
+      padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 6.h),
       child: Row(
         mainAxisAlignment: .spaceBetween,
         children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.pop(context);
-            },
-            child: Text('取消'),
-          ),
-          Text('朋友圈发布'),
-          GestureDetector(
-            onTap: _publish,
-            child: Container(
-              decoration: BoxDecoration(
-                color: _isEmpty || _isPublishing
-                    ? Color.fromRGBO(242, 242, 242, 1)
-                    : Color.fromRGBO(20, 134, 237, 1),
-                borderRadius: .circular(8.r),
+          Semantics(
+            button: true,
+            label: '取消',
+            child: InkWell(
+              onTap: _cancelPublish,
+              borderRadius: BorderRadius.circular(AppRadius.md.w),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: 8.w,
+                  vertical: 12.h,
+                ),
+                child: Text(
+                  '取消',
+                  style: TextStyle(fontSize: 16.sp, color: palette.textPrimary),
+                ),
               ),
-              padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 6.w),
-              child: _isPublishing
-                  ? SizedBox(
-                      width: 16.w,
-                      height: 16.w,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Color.fromRGBO(20, 134, 237, 1),
-                      ),
-                    )
-                  : Text(
-                      '完成',
-                      style: TextStyle(
-                        color: _isEmpty
-                            ? Color.fromRGBO(207, 207, 207, 1)
-                            : Colors.white,
-                      ),
-                    ),
             ),
+          ),
+          Text(
+            '发表动态',
+            style: TextStyle(
+              fontSize: 16.sp,
+              fontWeight: FontWeight.w600,
+              color: palette.textPrimary,
+            ),
+          ),
+          PrimaryButton(
+            text: '发表',
+            height: 36,
+            fontSize: 15,
+            busy: _isPublishing,
+            onPressed: _isEmpty ? null : _publish,
           ),
         ],
       ),
@@ -221,17 +244,17 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
             required isFocused,
             required maxLength,
           }) => SizedBox(),
+      style: TextStyle(fontSize: 16.sp, color: AppPalette.of(context).textPrimary),
       decoration: InputDecoration(
-        filled: true,
-        fillColor: Colors.white,
-        hintText: '这一刻的想法...',
+        filled: false,
+        hintText: '这一刻的想法…',
         hintStyle: TextStyle(
           fontSize: 16.sp,
-          color: Color.fromRGBO(176, 176, 176, 1),
+          color: AppPalette.of(context).textHint,
         ),
         border: .none,
         constraints: BoxConstraints(),
-        contentPadding: EdgeInsets.all(0),
+        contentPadding: EdgeInsets.zero,
       ),
       textInputAction: .done,
       autofocus: false,
@@ -240,23 +263,29 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
 
   // 上传按钮
   Widget _buildUpload({Key? key}) {
-    return GestureDetector(
-      key: key,
-      onTap: () {
-        _focusNode.unfocus();
-        showImageSourceSheet(context, _addImage);
-      },
-      child: Container(
-        width: 100.w,
-        height: 100.w,
-        decoration: BoxDecoration(
-          color: Color.fromRGBO(242, 242, 242, 1),
-          borderRadius: BorderRadius.circular(8.r),
-        ),
-        child: Icon(
-          Icons.add,
-          color: Color.fromRGBO(207, 207, 207, 1),
-          size: 32.w,
+    final palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: '添加图片',
+      child: GestureDetector(
+        key: key,
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          _focusNode.unfocus();
+          showImageSourceSheet(context, _addImage);
+        },
+        child: Container(
+          width: 96.w,
+          height: 96.w,
+          decoration: BoxDecoration(
+            color: palette.inputBg,
+            borderRadius: BorderRadius.circular(AppRadius.lg.r),
+          ),
+          child: Icon(
+            Icons.add,
+            color: palette.textHint,
+            size: 30.w,
+          ),
         ),
       ),
     );
@@ -421,35 +450,35 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
         );
       },
       child: Container(
-        padding: EdgeInsets.symmetric(vertical: 15.w),
+        padding: EdgeInsets.symmetric(vertical: 14.h),
         decoration: BoxDecoration(
           border: Border(
-            top: BorderSide(
-              color: Color.fromRGBO(237, 237, 237, 1),
-              width: 0.5,
-            ),
-            bottom: BorderSide(
-              color: Color.fromRGBO(237, 237, 237, 1),
-              width: 0.5,
-            ),
+            top: BorderSide(color: AppPalette.of(context).divider, width: 0.5),
+            bottom: BorderSide(color: AppPalette.of(context).divider, width: 0.5),
           ),
         ),
         child: Row(
-          spacing: 10.w,
+          spacing: 8.w,
           children: [
-            Icon(MyIcon.personCard, size: 20.sp),
-            Text('谁可以看', style: TextStyle(fontSize: 16.sp)),
+            Icon(MyIcon.personCard, size: 20.w, color: AppPalette.of(context).textSecondary),
+            Text(
+              '谁可以看',
+              style: TextStyle(
+                fontSize: 15.sp,
+                color: AppPalette.of(context).textPrimary,
+              ),
+            ),
             const Spacer(),
             Text(
               _visibleLabel,
               style: TextStyle(
                 fontSize: 14.sp,
-                color: Color.fromRGBO(167, 167, 167, 1),
+                color: AppPalette.of(context).textHint,
               ),
             ),
             Icon(
               Icons.chevron_right,
-              color: Color.fromRGBO(199, 199, 204, 1),
+              color: AppPalette.of(context).arrowRight,
               size: 20.w,
             ),
           ],
@@ -467,14 +496,14 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: Color.fromRGBO(237, 237, 237, 1),
+            color: AppPalette.of(context).divider,
             width: 0.5,
           ),
         ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10.w,
+        spacing: 8.h,
         children: [
           // 已选联系人列表
           if (contacts.isNotEmpty)
@@ -489,8 +518,8 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
                     vertical: 6.w,
                   ),
                   decoration: BoxDecoration(
-                    color: Color.fromRGBO(242, 242, 242, 1),
-                    borderRadius: BorderRadius.circular(4.r),
+                    color: AppPalette.of(context).inputBg,
+                    borderRadius: BorderRadius.circular(AppRadius.pill.r),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -503,14 +532,17 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
                       ),
                       Text(
                         contact.contactName,
-                        style: TextStyle(fontSize: 14.sp),
+                        style: TextStyle(
+                          fontSize: 13.sp,
+                          color: AppPalette.of(context).textPrimary,
+                        ),
                       ),
                       GestureDetector(
                         onTap: () => _removeVisibleUser(contact.contactId),
                         child: Icon(
                           Icons.close,
                           size: 14.w,
-                          color: Color.fromRGBO(167, 167, 167, 1),
+                          color: AppPalette.of(context).textHint,
                         ),
                       ),
                     ],
@@ -524,8 +556,8 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
             child: Container(
               padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 8.w),
               decoration: BoxDecoration(
-                color: Color.fromRGBO(242, 242, 242, 1),
-                borderRadius: BorderRadius.circular(4.r),
+                color: AppPalette.of(context).inputBg,
+                borderRadius: BorderRadius.circular(AppRadius.pill.r),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -534,13 +566,13 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
                   Icon(
                     Icons.add,
                     size: 16.w,
-                    color: Color.fromRGBO(167, 167, 167, 1),
+                    color: AppPalette.of(context).textHint,
                   ),
                   Text(
                     contacts.isEmpty ? '选择联系人' : '继续添加',
                     style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Color.fromRGBO(167, 167, 167, 1),
+                      fontSize: 13.sp,
+                      color: AppPalette.of(context).textHint,
                     ),
                   ),
                 ],
@@ -567,39 +599,39 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        bottomOpacity: 0,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white,
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.transparent,
-          // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: ListView(
-          children: [
-            _buildTop(),
-            SizedBox(height: 20.w),
-            Padding(
-              padding: EdgeInsetsGeometry.symmetric(horizontal: 25.w),
-              child: Column(
-                crossAxisAlignment: .start,
-                spacing: 10.w,
-                children: [
-                  _buildTextInput(),
-                  _buildImageUpload(),
-                  _buildConfig(),
-                ],
-              ),
+    final palette = AppPalette.of(context);
+    return PopScope(
+      // 系统返回/侧滑统一走取消确认，避免误丢未发表内容；空内容仍直接退出
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _cancelPublish();
+      },
+      child: Scaffold(
+        backgroundColor: palette.surface,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: palette.overlay
+              .copyWith(systemNavigationBarColor: Colors.transparent),
+          child: SafeArea(
+            child: ListView(
+              children: [
+                _buildTop(),
+                SizedBox(height: 16.h),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 20.w),
+                  child: Column(
+                    crossAxisAlignment: .start,
+                    spacing: 12.h,
+                    children: [
+                      _buildTextInput(),
+                      _buildImageUpload(),
+                      _buildConfig(),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );

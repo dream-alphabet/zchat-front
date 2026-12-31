@@ -1,7 +1,10 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart' as dio;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zchat/common/event_bus.dart';
 import 'package:zchat/common/request_seq.dart';
 import 'package:zchat/common/websocket.dart';
@@ -9,7 +12,9 @@ import 'package:zchat/model/chat.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/moments.dart';
 import 'package:zchat/stores/contact.dart';
+import 'package:zchat/api/request.dart';
 import 'package:zchat/stores/session.dart';
+import 'package:zchat/stores/token.dart';
 import 'package:zchat/widgets/moments_background.dart';
 
 void main() {
@@ -306,5 +311,96 @@ void main() {
   test('WebSocket 心跳回执与坏包不会打断消息监听', () {
     expect(() => handleServerMsg('heartbeat'), returnsNormally);
     expect(() => handleServerMsg('{not-json'), returnsNormally);
+  });
+
+  test('DioRequest 可构造且 401 清理只清匹配 token，迟到 401 不清新会话', () async {
+    expect(request, isA<DioRequest>());
+    await tokenManager.setToken('old-token');
+    await clearLocalSessionIfMatches('other-token');
+    expect(tokenManager.getToken(), 'old-token');
+
+    await clearLocalSessionIfMatches('old-token');
+    expect(tokenManager.getToken(), isEmpty);
+  });
+
+  test('并发 401/退出清理串行排队，后续清理正常执行', () async {
+    await tokenManager.setToken('t1');
+    await Future.wait([
+      clearLocalSessionIfMatches('t1'),
+      clearLocalSessionIfMatches('t1'),
+      clearLocalSession(),
+    ]);
+    expect(tokenManager.getToken(), isEmpty);
+
+    await tokenManager.setToken('t2');
+    await clearLocalSessionIfMatches('t2');
+    expect(tokenManager.getToken(), isEmpty);
+  });
+
+  test('已有内存 token 时 init 不会用存储空值覆盖（安全存储写失败仍可登录）', () async {
+    await tokenManager.setToken('keep-token');
+    await tokenManager.init();
+    expect(tokenManager.getToken(), 'keep-token');
+    await tokenManager.removeToken();
+  });
+
+  test('401 清理后仅在出现新非空 token 时放弃跳转登录页', () {
+    expect(shouldRedirectToLogin('t1', ''), isTrue);
+    expect(shouldRedirectToLogin('t1', 't1'), isTrue);
+    expect(shouldRedirectToLogin('t1', 't2'), isFalse);
+  });
+
+  test('错误包装保留类型/响应，超时与 5xx 文案可达', () {
+    final opts = dio.RequestOptions(path: '/test');
+    final timeout = withReadableMessage(
+      dio.DioException(
+        requestOptions: opts,
+        type: dio.DioExceptionType.connectionTimeout,
+        message: '请求失败',
+      ),
+      '请求失败',
+    );
+    expect(timeout.type, dio.DioExceptionType.connectionTimeout);
+    expect(friendlyError(timeout), '网络超时，请稍后重试');
+
+    final unavailable = withReadableMessage(
+      dio.DioException(
+        requestOptions: opts,
+        type: dio.DioExceptionType.badResponse,
+        response: dio.Response(requestOptions: opts, statusCode: 503),
+        message: '请求失败',
+      ),
+      '请求失败',
+    );
+    expect(unavailable.response?.statusCode, 503);
+    expect(friendlyError(unavailable), '服务暂时不可用，请稍后重试');
+  });
+
+  test('注销标记存在时 init 不读回安全存储旧 token', () async {
+    SharedPreferences.setMockInitialValues({});
+    await tokenManager.removeToken();
+    SharedPreferences.setMockInitialValues({'token_cleared': true});
+    String? stored = 'old-secure-token';
+    const channel = MethodChannel(
+      'plugins.it_nomads.com/flutter_secure_storage',
+    );
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'read') return stored;
+      if (call.method == 'delete') {
+        stored = null;
+        return null;
+      }
+      if (call.method == 'write') {
+        stored = (call.arguments as Map)['value'] as String?;
+        return null;
+      }
+      return null;
+    });
+
+    await tokenManager.init();
+
+    expect(tokenManager.getToken(), isEmpty);
+    expect(stored, isNull);
   });
 }

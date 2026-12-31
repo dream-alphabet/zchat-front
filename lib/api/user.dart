@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:zchat/api/request.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/model/user.dart';
@@ -29,12 +30,12 @@ Future<UserInfo> getUserInfoApi() async {
   return UserInfo.fromJson((await request.get(Api.getUserInfo)));
 }
 
-// 更新用户头像
+// 更新用户头像（带图片，走 5 分钟上传超时）
 Future<void> updateUserAvatarApi(UpdateAvatarReq data) async {
-  await request.post(
+  await request.upload(
     Api.updateUserAvatar,
-    data: data.toJson(),
-    isFormData: true,
+    FormData.fromMap(data.toJson()),
+    timeout: const Duration(seconds: 60),
   );
 }
 

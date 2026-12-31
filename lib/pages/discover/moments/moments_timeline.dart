@@ -18,6 +18,7 @@ import 'package:zchat/widgets/modal.dart';
 import 'package:zchat/widgets/moments_background.dart';
 import 'package:zchat/widgets/moments_post_card.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 朋友圈时间线共用页面：首页动态流和指定用户的朋友圈共用一套刷新/分页/背景逻辑
 class MomentsTimelinePage extends StatefulWidget {
@@ -74,12 +75,13 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
       MomentsBackgroundVersion.getNotifier(_targetUserId);
 
   // 顶部状态栏和header的图标颜色
-  Color get _topIconColor => _isTopVisible ? Colors.white : Colors.black;
+  Color get _topIconColor =>
+      _isTopVisible ? Colors.white : AppPalette.of(context).textPrimary;
 
   // 顶部状态栏背景颜色
   Color get _topColor => _isTopVisible
-      ? Color.fromRGBO(87, 87, 87, 1)
-      : Color.fromRGBO(227, 227, 227, 1);
+      ? const Color.fromRGBO(87, 87, 87, 1)
+      : AppPalette.of(context).surface;
 
   // 查看的是否是自己
   bool get _isSelf => widget.userId == _userController.userInfo.value?.userId;
@@ -215,16 +217,32 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
           ),
         ),
         Positioned(
-          right: 80.w,
-          bottom: 2.w,
-          child: Text(
-            widget.nickname,
-            style: TextStyle(fontSize: 20.sp, color: Colors.white),
+          right: 10.w + 60.w + 8.w,
+          bottom: 8.h,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 160.w),
+            child: Text(
+              widget.nickname,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 18.sp,
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                shadows: const [
+                  Shadow(
+                    color: Colors.black54,
+                    offset: Offset(0, 1),
+                    blurRadius: 4,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
         Positioned(
           right: 10.w,
-          bottom: -20.w,
+          bottom: -20.h,
           child: ContactAvatar(
             contactId: _targetUserId,
             size: 60,
@@ -303,9 +321,7 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
       title: _isTopVisible ? '' : (widget.isMain ? '朋友圈' : widget.nickname),
       showLeftBackIcon: true,
       showRightIcon: widget.isMain,
-      backgroundColor: _isTopVisible
-          ? Colors.transparent
-          : Color.fromRGBO(227, 227, 227, 1),
+      backgroundColor: _isTopVisible ? Colors.transparent : _topColor,
       showBorder: false,
       iconColor: _topIconColor,
       rightIconList: widget.isMain
@@ -341,7 +357,7 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
         height: 40.w,
         decoration: BoxDecoration(
           shape: .circle,
-          color: Colors.black.withOpacity(0.4),
+          color: Colors.black.withValues(alpha: 0.4),
         ),
         alignment: .center,
         child: Icon(
@@ -366,29 +382,33 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
         children: [
           if (!_isTopVisible) _buildBackTopButton(),
           if (widget.isMain)
-            GestureDetector(
-              onTap: () {
-                Navigator.pushNamed(
-                  context,
-                  RoutePath.momentsUser,
-                  arguments: {
-                    'userId': _userController.userInfo.value?.userId ?? '',
-                    'nickname': _userController.userInfo.value?.nickname ?? '',
-                  },
-                );
-              },
-              child: Container(
-                width: 40.w,
-                height: 40.w,
-                decoration: BoxDecoration(
-                  shape: .circle,
-                  color: Colors.black.withOpacity(0.4),
-                ),
-                alignment: .center,
-                child: Icon(
-                  Icons.person_outline,
-                  color: Colors.white,
-                  size: 22.w,
+            Semantics(
+              button: true,
+              label: '我的朋友圈',
+              child: GestureDetector(
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    RoutePath.momentsUser,
+                    arguments: {
+                      'userId': _userController.userInfo.value?.userId ?? '',
+                      'nickname': _userController.userInfo.value?.nickname ?? '',
+                    },
+                  );
+                },
+                child: Container(
+                  width: 44.w,
+                  height: 44.w,
+                  decoration: BoxDecoration(
+                    shape: .circle,
+                    color: Colors.black.withValues(alpha: 0.4),
+                  ),
+                  alignment: .center,
+                  child: Icon(
+                    Icons.person_outline,
+                    color: Colors.white,
+                    size: 22.w,
+                  ),
                 ),
               ),
             ),
@@ -410,14 +430,14 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
               height: 18.w,
               child: CircularProgressIndicator(
                 strokeWidth: 2,
-                color: Color.fromRGBO(167, 167, 167, 1),
+                color: AppPalette.of(context).textHint,
               ),
             )
           : Text(
               '没有更多了',
               style: TextStyle(
                 fontSize: 12.sp,
-                color: Color.fromRGBO(167, 167, 167, 1),
+                color: AppPalette.of(context).textHint,
               ),
             ),
     );
@@ -426,19 +446,30 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
   // 构建空状态（内嵌在 ListView 中，避免阻挡下拉刷新）
   Widget _buildEmptyContent() {
     final emptyText = widget.isMain
-        ? '还没有动态，去发布一条吧'
+        ? '还没有动态'
         : (_isSelf ? '你还没有发布过动态' : 'TA还没有发布过动态');
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.only(top: 50.w),
+      padding: EdgeInsets.only(top: 50.h),
       child: Column(
-        spacing: 10.w,
+        spacing: 12.h,
         children: [
-          Icon(Icons.photo_camera, size: 60.w, color: Colors.grey),
+          Icon(Icons.photo_camera, size: 60.w, color: AppPalette.of(context).textSecondary),
           Text(
             emptyText,
-            style: TextStyle(fontSize: 14.sp, color: Colors.grey),
+            style: TextStyle(fontSize: 14.sp, color: AppPalette.of(context).textSecondary),
           ),
+          if (widget.isMain)
+            PrimaryButton(
+              text: '发布第一条动态',
+              width: 160.w,
+              height: 44,
+              onPressed: () {
+                Navigator.pushNamed(context, RoutePath.momentsPublish).then((_) {
+                  if (mounted) _loadData();
+                });
+              },
+            ),
         ],
       ),
     );
@@ -446,10 +477,9 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
 
   // 主要内容
   Widget _buildMain() {
-    final hasEmpty = _posts.isEmpty && !_isRefreshing;
     return RefreshIndicator(
       onRefresh: _loadData,
-      color: Color.fromRGBO(20, 134, 237, 1),
+      color: AppColors.primary,
       child: ListView.builder(
         controller: _scrollController,
         physics: AlwaysScrollableScrollPhysics(),
@@ -466,10 +496,19 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
               child: MomentsPostCard(post: _posts[postIndex]),
             );
           }
-          if (postIndex == _posts.length && !hasEmpty) {
-            return _buildLoadMoreIndicator();
+          // 首次加载中显示转圈，而不是直接显示"还没有动态"
+          if (_posts.isEmpty && _isRefreshing) {
+            return Padding(
+              padding: EdgeInsets.symmetric(vertical: 40.h),
+              child: const Center(child: CircularProgressIndicator()),
+            );
           }
-          return _buildEmptyContent();
+          return Column(
+            children: [
+              _buildLoadMoreIndicator(),
+              if (_posts.isEmpty) _buildEmptyContent(),
+            ],
+          );
         },
       ),
     );
@@ -477,27 +516,23 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: _topColor,
-        bottomOpacity: 0,
-        systemOverlayStyle: SystemUiOverlayStyle(
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay.copyWith(
           statusBarColor: _topColor,
           statusBarBrightness: _isTopVisible
               ? Brightness.dark
-              : Brightness.light,
+              : palette.brightness,
           statusBarIconBrightness: _isTopVisible
               ? Brightness.light
-              : Brightness.dark,
-          systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarIconBrightness: Brightness.dark,
+              : (palette.isDark ? Brightness.light : Brightness.dark),
         ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Stack(
-          children: [_buildMain(), _buildPageHeader(), _buildFloatButtons()],
+        child: SafeArea(
+          child: Stack(
+            children: [_buildMain(), _buildPageHeader(), _buildFloatButtons()],
+          ),
         ),
       ),
     );

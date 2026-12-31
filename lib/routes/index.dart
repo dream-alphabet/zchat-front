@@ -1,4 +1,3 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -35,6 +34,7 @@ import 'package:zchat/pages/discover/moments/publish.dart';
 import 'package:zchat/pages/discover/scan.dart';
 import 'package:zchat/pages/main/main.dart';
 import 'package:zchat/common/constants.dart';
+import 'package:zchat/theme/app_theme.dart';
 import 'package:zchat/pages/my/gender.dart';
 import 'package:zchat/pages/my/my.dart';
 import 'package:zchat/pages/my/my_qrcode.dart';
@@ -101,31 +101,10 @@ Widget getRootWidget() {
         debugShowCheckedModeBanner: false,
         navigatorObservers: [routeObserver],
         title: 'zchat',
-        // 设置主题中的文本样式也支持适配
-        theme: ThemeData(
-          textSelectionTheme: TextSelectionThemeData(
-            selectionColor: Color.fromRGBO(237, 120, 20, 1),
-            selectionHandleColor: Color.fromRGBO(237, 120, 20, 1),
-            cursorColor: Color.fromRGBO(237, 120, 20, 1),
-          ),
-          textTheme: TextTheme(
-            // 设置默认文本样式能自动响应字体缩放
-            // 字体回退链：正文使用Inter渲染，emoji使用NotoColorEmoji渲染
-            bodyMedium: TextStyle(
-              fontFamily: 'MyInter',
-              fontFamilyFallback: ['MyEmoji'],
-              fontSize: 16.sp,
-            ),
-          ),
-          appBarTheme: AppBarTheme(surfaceTintColor: Colors.transparent),
-          // 配置页面过渡主题: android和ios都配置为ios的滑动效果
-          pageTransitionsTheme: PageTransitionsTheme(
-            builders: {
-              TargetPlatform.android: CupertinoPageTransitionsBuilder(),
-              TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-            },
-          ),
-        ),
+        // 主题 token 统一在 lib/theme/app_theme.dart（见 DESIGN.md）
+        theme: buildLightTheme(),
+        darkTheme: buildDarkTheme(),
+        themeMode: ThemeMode.system,
         navigatorKey: globalNavigatorKey,
         builder: FToastBuilder(), // FToast轻提示构建器
         initialRoute: RoutePath.main,

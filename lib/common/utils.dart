@@ -68,6 +68,24 @@ String formatTimestamp(int? millisecondsTimestamp) {
   }
 }
 
+// 会话列表时间：今天显示 HH:mm，昨天显示"昨天"，更早显示 MM-dd
+String formatSessionTime(int? ms) {
+  if (ms == null) return '';
+  final dateTime = DateTime.fromMillisecondsSinceEpoch(ms);
+  final now = DateTime.now();
+  final today = DateTime(now.year, now.month, now.day);
+  final thatDay = DateTime(dateTime.year, dateTime.month, dateTime.day);
+  final diff = today.difference(thatDay).inDays;
+  if (diff == 0) {
+    return '${dateTime.hour.toString().padLeft(2, '0')}:${dateTime.minute.toString().padLeft(2, '0')}';
+  }
+  if (diff == 1) return '昨天';
+  final month = dateTime.month.toString().padLeft(2, '0');
+  final day = dateTime.day.toString().padLeft(2, '0');
+  if (dateTime.year == now.year) return '$month-$day';
+  return '${dateTime.year}-$month-$day';
+}
+
 // 邮箱校验
 bool isValidEmail(String? email) {
   if (email == null) {

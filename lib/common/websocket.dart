@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:zchat/common/constants.dart';
@@ -485,6 +486,15 @@ void _handleRecallMessage(dynamic msg) {
   final sessionId = message.sessionId;
   // 当前时间
   final now = DateTime.now().millisecondsSinceEpoch;
+  // 只有撤回的是会话最新一条（或本地没有更新的消息记录）时才更新会话摘要，避免历史消息撤回把会话顶到最前
+  final sessionIndex =
+      sessionStore.sessionList.indexWhere((s) => s.sessionId == sessionId);
+  final session = sessionIndex == -1
+      ? null
+      : sessionStore.sessionList[sessionIndex];
+  final isLatest = session == null ||
+      session.lastReceiveTime == null ||
+      message.sendTime >= session.lastReceiveTime!;
   // 如果用户在聊天消息页面
   if (activeSessionId == sessionId) {
     // 通知聊天消息页面
@@ -495,8 +505,6 @@ void _handleRecallMessage(dynamic msg) {
     // 不在聊天消息页面，发送一条通知
     // 联系人类型
     final contactType = message.contactType;
-    // 会话id
-    final sessionId = message.sessionId;
     final contactId = contactType == UserContactTypeEnum.group
         ? message.contactId
         : message.sendUserId;
@@ -525,12 +533,14 @@ void _handleRecallMessage(dynamic msg) {
       );
     }
   }
-  // 更新会话lastMessage
-  sessionStore.updateLastMessage(
-    sessionId,
-    '${message.sendUserNickname}已撤回一条消息',
-    now,
-  );
+  if (isLatest) {
+    // 更新会话lastMessage
+    sessionStore.updateLastMessage(
+      sessionId,
+      '${message.sendUserNickname}已撤回一条消息',
+      message.sendTime,
+    );
+  }
 }
 
 // 处理解散群聊
@@ -857,31 +867,91 @@ void removeActiveSession() {
   activeSessionId = '';
 }
 
+// 清理串行化：并发 401/退出登录同时触发时排队执行，避免后一次清理打断前一次已建立的新会话。
+// 每次入队前吞掉上一次异常，单次清理失败不能让链变成 failed 导致后续清理全部被跳过。
+Future<void> _sessionClearChain = Future.value();
+
+Future<void> _enqueueSessionClear(Future<void> Function() action) {
+  _sessionClearChain = _sessionClearChain.catchError((_) {}).then((_) => action());
+  return _sessionClearChain;
+}
+
 // 退出登录/token 失效时清理本地登录态和内存 store（两端共用）
-Future<void> clearLocalSession() async {
-  await tokenManager.removeToken();
-  closeWebSocket();
+Future<void> clearLocalSession() {
+  return _enqueueSessionClear(() async {
+    await tokenManager.removeToken();
+    _clearLocalMemory();
+  });
+}
+
+// 仅当当前 token 仍是 failedToken 时才清理，避免旧请求的迟到 401 把刚重新登录的新会话清掉。
+// 判断和清理串行化在同一条 Future 链里，不会被并发的另一条 401 清理插入。
+Future<void> clearLocalSessionIfMatches(String? failedToken) {
+  return _enqueueSessionClear(() async {
+    if (failedToken == null || tokenManager.getToken() != failedToken) {
+      return;
+    }
+    await tokenManager.removeToken();
+    // removeToken 是 await：期间如果用户已重新登录拿到新 token，不能清掉新会话内存
+    if (tokenManager.getToken().isNotEmpty) {
+      return;
+    }
+    _clearLocalMemory();
+  });
+}
+
+void _clearLocalMemory() {
+  _runSafely(closeWebSocket);
   // 清理通话信令缓存，避免旧账号的信令残留到新账号
   _pendingRtcSignals.clear();
   _rtcListenerActive = false;
-  if (Get.isRegistered<MessageController>()) {
-    Get.find<MessageController>().resetForLogout();
-  }
-  if (Get.isRegistered<ChatSessionStore>()) {
-    Get.find<ChatSessionStore>().sessionList.clear();
-  }
-  if (Get.isRegistered<UserContactController>()) {
-    final contactStore = Get.find<UserContactController>();
-    contactStore.userList.clear();
-    contactStore.groupList.clear();
-  }
-  if (Get.isRegistered<UserController>()) {
-    Get.find<UserController>().userInfo.value = null;
-  }
-  AvatarGlobal.clear();
-  MomentsBackgroundVersion.clear();
+  _runSafely(() {
+    if (Get.isRegistered<MessageController>()) {
+      Get.find<MessageController>().resetForLogout();
+    }
+  });
+  _runSafely(() {
+    if (Get.isRegistered<ChatSessionStore>()) {
+      Get.find<ChatSessionStore>().sessionList.clear();
+    }
+  });
+  _runSafely(() {
+    if (Get.isRegistered<UserContactController>()) {
+      final contactStore = Get.find<UserContactController>();
+      contactStore.userList.clear();
+      contactStore.groupList.clear();
+    }
+  });
+  _runSafely(() {
+    if (Get.isRegistered<UserController>()) {
+      Get.find<UserController>().userInfo.value = null;
+    }
+  });
+  // 清理本设备上所有会话草稿，避免换账号后看到上一账号的未发送内容
+  _runSafely(() {
+    final storage = GetStorage();
+    // 测试/异常环境未初始化存储时，避免初始化 Future 抛出的错误变成未处理异常
+    unawaited(storage.initStorage.catchError((_) => false));
+    final draftKeys = storage
+        .getKeys<Iterable<String>>()
+        .where((key) => key.startsWith('chat_draft_'))
+        .toList();
+    for (final key in draftKeys) {
+      storage.remove(key);
+    }
+  });
+  _runSafely(AvatarGlobal.clear);
+  _runSafely(MomentsBackgroundVersion.clear);
   _lastProfileRefreshAt.clear();
   _firstOpenHandled = false;
   _lastSyncOk = false;
   activeSessionId = '';
+}
+
+void _runSafely(void Function() action) {
+  try {
+    action();
+  } catch (_) {
+    // 单个 store/连接清理失败不能阻断其余清理
+  }
 }

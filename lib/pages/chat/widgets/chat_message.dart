@@ -32,6 +32,7 @@ import 'package:zchat/model/enums/chat.dart';
 import 'package:zchat/widgets/dialog.dart';
 import 'package:zchat/widgets/modal.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 解析聊天记录快照(失败返回null)
 List<ChatMessageRes>? parseChatRecordSnapshot(String? data) {
@@ -132,6 +133,8 @@ class ChatMessage extends StatefulWidget {
   final bool showMenu;
   // 撤回成功回调（由聊天页决定是否更新会话预览）
   final void Function(ChatMessageRes message)? onRecalled;
+  // 本地发送失败消息的重试回调
+  final VoidCallback? onRetry;
 
   const ChatMessage({
     super.key,
@@ -144,6 +147,7 @@ class ChatMessage extends StatefulWidget {
     this.onMultiSelect,
     this.showMenu = true,
     this.onRecalled,
+    this.onRetry,
   });
 
   @override
@@ -176,14 +180,9 @@ class _ChatMessageState extends State<ChatMessage> {
     );
   }
 
-  // 构建消息框架
-  Widget _buildMsgLayout({required Widget child, required Color color}) {
-    return _buildPadding(
-      child: CustomPaint(
-        painter: BubbleArrowPainter(isSelf: _isSelf, color: color),
-        child: child,
-      ),
-    );
+  // 构建消息框架：无尾巴，圆角直接给到气泡
+  Widget _buildMsgLayout({required Widget child}) {
+    return _buildPadding(child: child);
   }
 
   // 长文本折叠展开状态(仅机器人markdown消息)
@@ -191,6 +190,7 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 文本内容(机器人消息带markdown时用markdown渲染)
   Widget _buildTextContent(String msg) {
+    final palette = AppPalette.of(context);
     final isRobot =
         !_isSelf && widget.message.sendUserId == GlobalConstants.robotContactId;
     // 看起来是markdown的机器人消息才用markdown渲染, 纯文本保留长按菜单
@@ -210,8 +210,9 @@ class _ChatMessageState extends State<ChatMessage> {
         _selectedText = msg.substring(selection.start, selection.end);
       },
       style: TextStyle(
-        color: _isSelf ? Colors.white : Colors.black,
+        color: _isSelf ? Colors.white : palette.textPrimary,
         fontSize: 16.sp,
+        height: 1.35,
       ),
     );
   }
@@ -238,8 +239,10 @@ class _ChatMessageState extends State<ChatMessage> {
     final collapsed = msg.length > maxLen && !_markdownExpanded;
     final shown = collapsed ? '${msg.characters.take(maxLen)}...' : msg;
     // 数据未变化时复用缓存的MarkdownBody, 相同widget实例不会触发子树重建
-    if (_markdownData != shown) {
-      _markdownData = shown;
+    final palette = AppPalette.of(context);
+    final key = '$shown|${palette.isDark}';
+    if (_markdownData != key) {
+      _markdownData = key;
       _markdownBody = MarkdownBody(
         data: shown,
         selectable: true,
@@ -252,13 +255,14 @@ class _ChatMessageState extends State<ChatMessage> {
           ]);
         },
         styleSheet: MarkdownStyleSheet(
-          p: TextStyle(color: Colors.black, fontSize: 16.sp),
+          p: TextStyle(color: palette.textPrimary, fontSize: 16.sp),
           code: TextStyle(
-            backgroundColor: const Color.fromRGBO(240, 240, 240, 1),
+            backgroundColor: palette.inputBg,
             fontSize: 14.sp,
           ),
-          codeblockDecoration: const BoxDecoration(
-            color: Color.fromRGBO(240, 240, 240, 1),
+          codeblockDecoration: BoxDecoration(
+            color: palette.inputBg,
+            borderRadius: BorderRadius.circular(AppRadius.sm.r),
           ),
         ),
       );
@@ -282,7 +286,7 @@ class _ChatMessageState extends State<ChatMessage> {
                 _markdownExpanded ? '收起' : '展开',
                 style: TextStyle(
                   fontSize: 13.sp,
-                  color: const Color.fromRGBO(20, 134, 237, 1),
+                  color: AppColors.primary,
                 ),
               ),
             ),
@@ -293,17 +297,17 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 构建文本消息
   Widget _buildTextMsg(String msg) {
+    final palette = AppPalette.of(context);
     return _buildMsgLayout(
       child: Container(
         key: _contentKey,
-        padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 10.w),
+        padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.h),
         decoration: BoxDecoration(
-          color: _isSelf ? const Color.fromRGBO(20, 134, 237, 1) : Colors.white,
-          borderRadius: .circular(8.r),
+          color: _isSelf ? AppColors.primary : palette.bubbleOther,
+          borderRadius: BorderRadius.circular(AppRadius.bubble.r),
         ),
         child: _buildTextContent(msg),
       ),
-      color: _isSelf ? const Color.fromRGBO(20, 134, 237, 1) : Colors.white,
     );
   }
 
@@ -347,8 +351,8 @@ class _ChatMessageState extends State<ChatMessage> {
         duration = 0;
       }
     }
-    // 气泡宽度随时长增长(微信风格)
-    var width = 60.w + duration * 1.5.w;
+    // 气泡宽度随时长增长
+    var width = 64.w + duration * 1.5.w;
     if (width > 170.w) {
       width = 170.w;
     }
@@ -356,10 +360,9 @@ class _ChatMessageState extends State<ChatMessage> {
     final voiceUrl = _getFileUrl(fileId, fileName);
     // 语音key(消息id，防止相同文件id的消息互斥失效)
     final voiceKey = '${widget.message.messageId}';
-    final bubbleColor = _isSelf
-        ? const Color.fromRGBO(20, 134, 237, 1)
-        : Colors.white;
-    final contentColor = _isSelf ? Colors.white : Colors.black;
+    final palette = AppPalette.of(context);
+    final bubbleColor = _isSelf ? AppColors.primary : palette.bubbleOther;
+    final contentColor = _isSelf ? Colors.white : palette.textPrimary;
     return _buildMsgLayout(
       child: GestureDetector(
         onTap: () {
@@ -373,10 +376,10 @@ class _ChatMessageState extends State<ChatMessage> {
               key: _contentKey,
               width: width,
               alignment: _isSelf ? Alignment.centerRight : Alignment.centerLeft,
-              padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 10.w),
+              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.h),
               decoration: BoxDecoration(
                 color: bubbleColor,
-                borderRadius: .circular(8.r),
+                borderRadius: BorderRadius.circular(AppRadius.bubble.r),
               ),
               child: Row(
                 mainAxisSize: .min,
@@ -396,7 +399,6 @@ class _ChatMessageState extends State<ChatMessage> {
           },
         ),
       ),
-      color: bubbleColor,
     );
   }
 
@@ -443,11 +445,9 @@ class _ChatMessageState extends State<ChatMessage> {
                 options: Options(headers: tokenManager.authHeaders),
               );
               if (!mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('已保存到: $savePath'),
-                  duration: const Duration(seconds: 2), // 显示时长
-                ),
+              ToastUtils.showGlobalToast(
+                msg: '已保存到: $savePath',
+                duration: const Duration(seconds: 2),
               );
             } catch (_) {
               if (mounted) {
@@ -463,8 +463,9 @@ class _ChatMessageState extends State<ChatMessage> {
           width: 240.w,
           padding: EdgeInsets.all(12.w),
           decoration: BoxDecoration(
-            borderRadius: .circular(5.r),
-            color: Colors.white,
+            borderRadius: BorderRadius.circular(AppRadius.lg.r),
+            color: _isSelf ? AppColors.primary : AppPalette.of(context).surface,
+            border: _isSelf ? null : Border.all(color: AppPalette.of(context).divider),
           ),
           child: Row(
             spacing: 10.w,
@@ -478,23 +479,30 @@ class _ChatMessageState extends State<ChatMessage> {
                     Text(
                       fileName,
                       style: TextStyle(
-                        color: Colors.black,
-                        fontSize: 16.sp,
+                        color: _isSelf ? Colors.white : AppPalette.of(context).textPrimary,
+                        fontSize: 15.sp,
+                        fontWeight: FontWeight.w500,
                         overflow: .ellipsis,
                       ),
                     ),
                     Text(
                       _formatFileSize(fileSize),
-                      style: TextStyle(color: Colors.grey, fontSize: 14.sp),
+                      style: TextStyle(
+                        color: _isSelf ? Colors.white70 : AppPalette.of(context).textSecondary,
+                        fontSize: 13.sp,
+                      ),
                     ),
                   ],
                 ),
               ),
-              Icon(MyIcon.fileMsg, color: Colors.black, size: 50.w),
+              Icon(
+                MyIcon.fileMsg,
+                color: _isSelf ? Colors.white : AppColors.primary,
+                size: 44.w,
+              ),
             ],
           ),
         ),
-        color: Colors.white,
       ),
     );
   }
@@ -531,7 +539,7 @@ class _ChatMessageState extends State<ChatMessage> {
               alignment: Alignment.center,
               children: [
                 ClipRRect(
-                  borderRadius: .circular(8.r),
+                  borderRadius: .circular(AppRadius.lg.r),
                   child: Image.network(
                     coverUrl,
                     headers: tokenManager.authHeaders,
@@ -542,7 +550,7 @@ class _ChatMessageState extends State<ChatMessage> {
                       height: 200.w,
                       decoration: BoxDecoration(
                         color: Colors.black,
-                        borderRadius: .circular(8.r),
+                        borderRadius: .circular(AppRadius.lg.r),
                       ),
                     ),
                   ),
@@ -590,7 +598,7 @@ class _ChatMessageState extends State<ChatMessage> {
               _previewImage(imageUrl);
             },
             child: ClipRRect(
-              borderRadius: .circular(8.r),
+              borderRadius: .circular(AppRadius.lg.r),
               child: Image.network(
                 imageUrl,
                 headers: tokenManager.authHeaders,
@@ -685,8 +693,8 @@ class _ChatMessageState extends State<ChatMessage> {
       text,
       textAlign: .center,
       style: TextStyle(
-        color: const Color.fromRGBO(123, 123, 128, 1),
-        fontSize: 16.sp,
+        color: AppPalette.of(context).textHint,
+        fontSize: 13.sp,
       ),
     );
   }
@@ -714,7 +722,6 @@ class _ChatMessageState extends State<ChatMessage> {
           contact: contact,
           type: contact.contactType == UserContactTypeEnum.user ? '个人名片' : '群聊',
         ),
-        color: Colors.white,
       ),
     );
   }
@@ -759,10 +766,8 @@ class _ChatMessageState extends State<ChatMessage> {
           width: 230.w,
           padding: EdgeInsets.all(12.w),
           decoration: BoxDecoration(
-            color: _isSelf
-                ? const Color.fromRGBO(20, 134, 237, 1)
-                : Colors.white,
-            borderRadius: .circular(8.r),
+            color: _isSelf ? AppColors.primary : AppPalette.of(context).bubbleOther,
+            borderRadius: .circular(AppRadius.lg.r),
           ),
           child: Column(
             crossAxisAlignment: .start,
@@ -772,9 +777,9 @@ class _ChatMessageState extends State<ChatMessage> {
                   Text(
                     '聊天记录',
                     style: TextStyle(
-                      color: _isSelf ? Colors.white : Colors.black,
-                      fontSize: 16.sp,
-                      fontWeight: .bold,
+                      color: _isSelf ? Colors.white : AppPalette.of(context).textPrimary,
+                      fontSize: 15.sp,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   Spacer(),
@@ -788,7 +793,9 @@ class _ChatMessageState extends State<ChatMessage> {
                       '[$count条聊天记录]',
                       style: TextStyle(
                         fontSize: 11.sp,
-                        color: _isSelf ? Colors.white : Colors.grey,
+                        color: _isSelf
+                            ? Colors.white70
+                            : AppPalette.of(context).textSecondary,
                       ),
                     ),
                   ),
@@ -798,8 +805,8 @@ class _ChatMessageState extends State<ChatMessage> {
               Divider(
                 height: 1,
                 color: _isSelf
-                    ? const Color.fromRGBO(255, 255, 255, 77)
-                    : const Color.fromRGBO(220, 220, 220, 1),
+                    ? const Color.fromRGBO(255, 255, 255, 0.25)
+                    : AppPalette.of(context).divider,
               ),
               SizedBox(height: 8.w),
               Text(
@@ -808,15 +815,15 @@ class _ChatMessageState extends State<ChatMessage> {
                 overflow: .ellipsis,
                 style: TextStyle(
                   fontSize: 13.sp,
+                  height: 1.4,
                   color: _isSelf
-                      ? const Color.fromRGBO(255, 255, 255, 217)
-                      : Colors.black54,
+                      ? const Color.fromRGBO(255, 255, 255, 0.85)
+                      : AppPalette.of(context).textSecondary,
                 ),
               ),
             ],
           ),
         ),
-        color: _isSelf ? const Color.fromRGBO(20, 134, 237, 1) : Colors.white,
       ),
     );
   }
@@ -875,7 +882,7 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 判断消息内容顶部是否可见
   bool isTopVisible(double dy) {
-    return dy > (getStatusBarHeight() + 50.w);
+    return dy > (getStatusBarHeight() + 50.h);
   }
 
   // 撤回消息
@@ -887,6 +894,8 @@ class _ChatMessageState extends State<ChatMessage> {
       context,
       '是否要撤回该消息?',
       showCancel: true,
+      confirmText: '撤回',
+      destructive: true,
       onConfirm: () async {
         try {
           await recallMessageApi(widget.message.messageId);
@@ -919,10 +928,8 @@ class _ChatMessageState extends State<ChatMessage> {
     if (message.messageType == MessageTypeEnum.systemNotice.type) {
       return;
     }
-    // 防止重复弹出
+    // 菜单已打开时不重复处理（再次长按不切换关闭，避免误触）
     if (_contextMenuOverlay != null) {
-      _contextMenuOverlay!.remove();
-      _contextMenuOverlay = null;
       return;
     }
     // 获取消息内容元素大侠和在屏幕中的坐标
@@ -938,8 +945,12 @@ class _ChatMessageState extends State<ChatMessage> {
           icon: Icons.copy,
           text: '复制',
           onTap: () async {
+            // 未选中文本时复制整条消息内容，避免复制空字符串
+            final text = _selectedText.isNotEmpty
+                ? _selectedText
+                : message.messageContent;
             // 将选中的文本复制到剪贴板（copyText 内部已弹“已复制”提示）
-            await copyText(_selectedText);
+            await copyText(text);
             _hideContextMenu();
           },
         ),
@@ -1018,7 +1029,15 @@ class _ChatMessageState extends State<ChatMessage> {
 
     _contextMenuOverlay = OverlayEntry(
       builder: (context) {
-        return Stack(
+        // 用 PopScope 拦截系统返回键：先关闭菜单而不是退出聊天页
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) {
+              _hideContextMenu();
+            }
+          },
+          child: Stack(
           children: [
             // 全屏透明点击区，用于点击外部关闭菜单
             GestureDetector(
@@ -1037,6 +1056,7 @@ class _ChatMessageState extends State<ChatMessage> {
               child: _buildContextMenu(items, topVisible),
             ),
           ],
+          ),
         );
       },
     );
@@ -1077,6 +1097,8 @@ class _ChatMessageState extends State<ChatMessage> {
         content = type.messageContent;
       }
     }
+    final palette = AppPalette.of(context);
+    final contentColor = _isSelf ? Colors.white : palette.textPrimary;
     return _buildMsgLayout(
       child: GestureDetector(
         onTap: () {
@@ -1084,12 +1106,10 @@ class _ChatMessageState extends State<ChatMessage> {
         },
         child: Container(
           key: _contentKey,
-          padding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 10.w),
+          padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.h),
           decoration: BoxDecoration(
-            color: _isSelf
-                ? const Color.fromRGBO(20, 134, 237, 1)
-                : Colors.white,
-            borderRadius: .circular(8.r),
+            color: _isSelf ? AppColors.primary : palette.bubbleOther,
+            borderRadius: .circular(AppRadius.bubble.r),
           ),
           child: Row(
             mainAxisSize: .min,
@@ -1097,18 +1117,13 @@ class _ChatMessageState extends State<ChatMessage> {
             children: [
               Text(
                 content,
-                style: TextStyle(color: _isSelf ? Colors.white : Colors.black),
+                style: TextStyle(color: contentColor, fontSize: 15.sp),
               ),
-              Icon(
-                icon,
-                size: 18.sp,
-                color: _isSelf ? Colors.white : Colors.black,
-              ),
+              Icon(icon, size: 18.sp, color: contentColor),
             ],
           ),
         ),
       ),
-      color: _isSelf ? const Color.fromRGBO(20, 134, 237, 1) : Colors.white,
     );
   }
 
@@ -1153,6 +1168,10 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 构建消息内容
   Widget _buildMsgContent() {
+    // 本地待发送/失败消息不可长按菜单或转发
+    if (widget.message.isLocalPending) {
+      return IgnorePointer(child: _getContent());
+    }
     // 多选模式: 点击气泡勾选/取消(IgnorePointer屏蔽内部手势, opaque保证外层命中)
     if (widget.multiSelectMode) {
       return GestureDetector(
@@ -1184,22 +1203,20 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 构建多选勾选框
   Widget _buildSelectCheckbox() {
+    final palette = AppPalette.of(context);
     final selectable = widget.onSelectTap != null;
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: selectable ? widget.onSelectTap : null,
       child: Container(
         width: 20.w,
         height: 20.w,
-        margin: EdgeInsets.only(top: 12.w),
+        margin: EdgeInsets.only(top: 16.h),
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: widget.selected
-              ? const Color.fromRGBO(20, 134, 237, 1)
-              : Colors.white,
+          color: widget.selected ? AppColors.primary : palette.surface,
           border: Border.all(
-            color: widget.selected
-                ? const Color.fromRGBO(20, 134, 237, 1)
-                : const Color.fromRGBO(170, 170, 170, 1),
+            color: widget.selected ? AppColors.primary : palette.arrowRight,
             width: 1.5,
           ),
         ),
@@ -1212,6 +1229,7 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 构建消息
   Widget _buildMsg() {
+    final palette = AppPalette.of(context);
     // 多选模式勾选框(只有可勾选的消息才显示)
     final showCheckbox = widget.multiSelectMode && widget.onSelectTap != null;
     return Row(
@@ -1219,11 +1237,11 @@ class _ChatMessageState extends State<ChatMessage> {
           ? MainAxisAlignment.end
           : MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.start,
-      spacing: 5.w,
+      spacing: 8.w,
       children: _isSelf
           ? [
               Container(
-                constraints: BoxConstraints(maxWidth: 240.w),
+                constraints: BoxConstraints(maxWidth: 250.w),
                 child: _buildMsgContent(),
               ),
               // 头像(多选模式屏蔽点击)
@@ -1244,15 +1262,21 @@ class _ChatMessageState extends State<ChatMessage> {
               ),
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 5.w,
+                spacing: 4.h,
                 children: [
                   if (widget.message.contactType == UserContactTypeEnum.group)
                     Padding(
                       padding: .only(left: 6.w),
-                      child: Text(widget.message.sendUserNickname ?? ''),
+                      child: Text(
+                        widget.message.sendUserNickname ?? '',
+                        style: TextStyle(
+                          fontSize: 12.sp,
+                          color: palette.textSecondary,
+                        ),
+                      ),
                     ),
                   Container(
-                    constraints: BoxConstraints(maxWidth: 240.w),
+                    constraints: BoxConstraints(maxWidth: 250.w),
                     child: _buildMsgContent(),
                   ),
                 ],
@@ -1273,7 +1297,62 @@ class _ChatMessageState extends State<ChatMessage> {
         _isSelf ? '已撤回一条消息' : '${widget.message.sendUserNickname}已撤回一条消息',
       );
     }
+    // 本地乐观发送中的消息：保留气泡，右侧显示"发送中"；失败的显示"发送失败 · 重试"
+    if (widget.message.isLocalPending) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
+        spacing: 8.w,
+        children: [
+          _buildLocalStatus(),
+          Container(
+            constraints: BoxConstraints(maxWidth: 250.w),
+            child: Opacity(
+              opacity: widget.message.localFailed ? 0.55 : 1,
+              child: _buildMsgContent(),
+            ),
+          ),
+          IgnorePointer(
+            ignoring: widget.multiSelectMode,
+            child: _buildAvatar(),
+          ),
+        ],
+      );
+    }
     return _buildSystemNotice('发送中');
+  }
+
+  // 本地消息状态：发送中转圈 / 发送失败可点击重试
+  Widget _buildLocalStatus() {
+    if (widget.message.localFailed) {
+      return Semantics(
+        button: true,
+        label: '发送失败，点击重试',
+        child: InkWell(
+          onTap: widget.onRetry,
+          customBorder: const CircleBorder(),
+          child: Padding(
+            padding: EdgeInsets.all(6.w),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.error_outline, color: AppColors.danger, size: 22.w),
+                SizedBox(height: 2.h),
+                Text(
+                  '重试',
+                  style: TextStyle(color: AppColors.danger, fontSize: 11.sp),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+    return SizedBox(
+      width: 16.w,
+      height: 16.w,
+      child: const CircularProgressIndicator(strokeWidth: 2),
+    );
   }
 
   // 是否是当前用户发送的消息
@@ -1283,7 +1362,7 @@ class _ChatMessageState extends State<ChatMessage> {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: EdgeInsetsGeometry.only(left: 10.w, right: 10.w, bottom: 10.w),
+      padding: EdgeInsetsGeometry.only(left: 12.w, right: 12.w, bottom: 12.h),
       child: _buildMain(),
     );
   }
@@ -1295,40 +1374,6 @@ class _ChatMessageState extends State<ChatMessage> {
     _textFocusNode.dispose();
     super.dispose();
   }
-}
-
-// 消息气泡左/右侧箭头绘制器
-class BubbleArrowPainter extends CustomPainter {
-  final bool isSelf;
-  final Color color;
-
-  BubbleArrowPainter({required this.isSelf, required this.color});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.fill;
-
-    final path = Path();
-    if (isSelf) {
-      // 绘制右侧小三角形箭头
-      path.moveTo(size.width + 6.w, 12.w); // 起点
-      path.lineTo(size.width, 7.w);
-      path.lineTo(size.width, 17.w);
-    } else {
-      // 绘制左侧小三角形箭头
-      path.moveTo(-6.w, 12.w); // 起点
-      path.lineTo(0, 7.w);
-      path.lineTo(0, 17.w);
-    }
-    path.close();
-
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 // 上下文菜单三角形绘制器

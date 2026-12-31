@@ -7,6 +7,7 @@ import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/user.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 性别选择
 class GenderPage extends StatefulWidget {
@@ -42,34 +43,38 @@ class _GenderPageState extends State<GenderPage> {
   // 性别选项行
   Widget _buildOptionRow(String title, int gender, bool showBorder) {
     final selected = _userController.userInfo.value?.gender == gender;
-    return InkWell(
-      onTap: () => _updateGender(gender),
-      child: Container(
-        width: double.infinity,
-        margin: EdgeInsets.symmetric(horizontal: 15.w),
-        padding: EdgeInsets.symmetric(horizontal: 5.w, vertical: 15.w),
-        decoration: BoxDecoration(
-          border: showBorder
-              ? Border(
-                  bottom: BorderSide(
-                    color: const Color.fromRGBO(237, 237, 237, 1),
-                    width: 1.w,
-                  ),
-                )
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: .spaceBetween,
-          children: [
-            Text(title, style: TextStyle(fontSize: 16.sp)),
-            Icon(
-              selected ? Icons.check_circle : Icons.circle_outlined,
-              color: selected
-                  ? const Color.fromRGBO(20, 134, 237, 1)
-                  : const Color.fromRGBO(174, 174, 174, 1),
-              size: 20.w,
-            ),
-          ],
+    final palette = AppPalette.of(context);
+    return Material(
+      color: palette.surface,
+      child: InkWell(
+        onTap: () => _updateGender(gender),
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 15.h),
+          decoration: BoxDecoration(
+            border: showBorder
+                ? Border(
+                    bottom: BorderSide(
+                      color: palette.divider,
+                      width: 0.5,
+                    ),
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: .spaceBetween,
+            children: [
+              Text(
+                title,
+                style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+              ),
+              Icon(
+                selected ? Icons.check_circle : Icons.circle_outlined,
+                color: selected ? AppColors.primary : palette.arrowRight,
+                size: 22.w,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -77,43 +82,34 @@ class _GenderPageState extends State<GenderPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: '性别',
-              showLeftBackIcon: true,
-              backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-              showRightIcon: false,
-              showBorder: false,
-            ),
-            Container(
-              width: double.infinity,
-              color: Colors.white,
-              child: Obx(
-                () => Column(
-                  children: [
-                    _buildOptionRow('男', 1, true),
-                    _buildOptionRow('女', 0, false),
-                  ],
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              PageHeader(
+                title: '性别',
+                showLeftBackIcon: true,
+                showRightIcon: false,
+                showBorder: true,
+              ),
+              Container(
+                width: double.infinity,
+                color: palette.surface,
+                child: Obx(
+                  () => Column(
+                    children: [
+                      _buildOptionRow('男', 1, true),
+                      _buildOptionRow('女', 0, false),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

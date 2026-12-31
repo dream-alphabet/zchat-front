@@ -9,15 +9,28 @@ class UserContactController extends GetxController {
   final userList = (<UserContactRes>[]).obs;
   // 群聊列表
   final groupList = (<UserContactRes>[]).obs;
+  // 联系人/群聊列表是否在加载中（用于区分"加载中"和"确实为空"）
+  final userLoading = true.obs;
+  final groupLoading = true.obs;
 
   // 获取联系人列表
   Future<void> getUserContactList() async {
-    userList.value = await getContactListApi(UserContactTypeEnum.user);
+    userLoading.value = true;
+    try {
+      userList.value = await getContactListApi(UserContactTypeEnum.user);
+    } finally {
+      userLoading.value = false;
+    }
   }
 
   // 获取群聊列表
   Future<void> getGroupList() async {
-    groupList.value = await getContactListApi(UserContactTypeEnum.group);
+    groupLoading.value = true;
+    try {
+      groupList.value = await getContactListApi(UserContactTypeEnum.group);
+    } finally {
+      groupLoading.value = false;
+    }
   }
 
   // 新增联系人（按 id 幂等：已存在则替换，避免推送与整表刷新竞态导致重复）

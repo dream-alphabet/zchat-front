@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:zchat/api/request.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/model/common.dart';
@@ -64,10 +65,10 @@ Future<List<UserContactRes>> searchContactApi(SearchContactReq req) async {
 
 // 删除联系人
 Future<void> delContactApi(String contactId, int contactType) async {
-  await request.post(
+  await request.upload(
     Api.delContact,
-    data: {'contactId': contactId, 'contactType': contactType},
-    isFormData: true,
+    FormData.fromMap({'contactId': contactId, 'contactType': contactType}),
+    timeout: const Duration(seconds: 30),
   );
 }
 

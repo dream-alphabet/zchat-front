@@ -28,6 +28,7 @@ import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/widgets/modal.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/widgets/wechat_switch.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 群聊设置
 class GroupSettingPage extends StatefulWidget {
@@ -53,10 +54,6 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
   // 成员列表区域显示几行
   int get _memberRows => ((min(_memberList.length, 24) + 1) / 5).ceil();
 
-  // 次要文字/图标颜色
-  static const _hintColor = Color.fromRGBO(174, 174, 174, 1);
-  // 列表分隔线颜色
-  static const _dividerColor = Color.fromRGBO(247, 247, 247, 1);
 
   // 群聊id
   String _groupId = '';
@@ -97,7 +94,7 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
   }
 
   // 发送群聊卡片
-  Future<void> _sendGroupCard(
+  Future<bool> _sendGroupCard(
     UserContactRes receiver,
     PersonCardData groupInfo,
   ) async {
@@ -118,8 +115,10 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
         MessageTypeEnum.personCard.messageContent,
         msg.sendTime,
       );
+      return true;
     } catch (_) {
       // request.dart 已弹提示
+      return false;
     }
   }
 
@@ -146,11 +145,15 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
             final confirm = result != null && result;
             // 用户点击了确认发送
             if (confirm) {
-              await _sendGroupCard(receiver, groupInfo);
-              // 提示已发送
-              await showPromptDialog(context, '已发送');
+              final sent = await _sendGroupCard(receiver, groupInfo);
+              // 发送结果用轻提示，不用弹窗打断
+              if (sent) {
+                ToastUtils.showGlobalToast(msg: '已发送');
+              }
+              // 发送成功才关闭选人页；失败留在原地，用户可重试
+              return sent;
             }
-            return confirm;
+            return false;
           },
         ),
       ),
@@ -180,17 +183,21 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
 
   // 构建设置行（左侧标题，右侧内容+箭头）
   Widget _buildSettingRow(String title, {Widget? trailing}) {
+    final palette = AppPalette.of(context);
     return Row(
       mainAxisAlignment: .spaceBetween,
       spacing: 10.w,
       children: [
-        Text(title),
+        Text(
+          title,
+          style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+        ),
         Row(
           mainAxisSize: .min,
           spacing: 5.w,
           children: [
             ?trailing,
-            Icon(MyIcon.arrowRight, size: 16.sp, color: _hintColor),
+            Icon(MyIcon.arrowRight, size: 16.sp, color: palette.arrowRight),
           ],
         ),
       ],
@@ -203,17 +210,18 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
     required Widget child,
     bool showBorder = false,
   }) {
+    final palette = AppPalette.of(context);
     return InkClick(
       onTap: onTap,
-      backgroundColor: Colors.white,
+      backgroundColor: palette.surface,
       child: Container(
         width: double.infinity,
-        margin: EdgeInsets.symmetric(horizontal: 15.w),
-        padding: EdgeInsets.symmetric(vertical: 10.w),
+        margin: EdgeInsets.symmetric(horizontal: 16.w),
+        padding: EdgeInsets.symmetric(vertical: 14.h),
         decoration: BoxDecoration(
           border: showBorder
               ? Border(
-                  bottom: BorderSide(color: _dividerColor, width: 1.w),
+                  bottom: BorderSide(color: palette.divider, width: 0.5),
                 )
               : null,
         ),
@@ -232,6 +240,8 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
       context,
       showCancel: true,
       '是否${isGroupOwner ? '解散' : '退出'}该群聊',
+      confirmText: isGroupOwner ? '解散' : '退出',
+      destructive: true,
     );
     // 取消操作
     if (confirm == null || !confirm) {
@@ -283,26 +293,32 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
           }
           // 末尾追加的+号
           if (memberIndex == visibleCount) {
-            return GestureDetector(
-              onTap: _inviteFriend,
-              child: Container(
-                width: 45.w,
-                height: 45.w,
-                decoration: BoxDecoration(
-                  color: Colors.transparent,
-                  border: DashedBorder(
-                    color: const Color.fromRGBO(175, 175, 175, 1), // 边框颜色
-                    width: 1.w, // 边框宽度
-                    dashLength: 8.w, // 虚线线段长度
-                    dashGap: 4.w, // 虚线间隔
-                    borderRadius: BorderRadius.circular(8.r), // 圆角
+            final palette = AppPalette.of(context);
+            return Semantics(
+              button: true,
+              label: '邀请成员',
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _inviteFriend,
+                child: Container(
+                  width: 45.w,
+                  height: 45.w,
+                  decoration: BoxDecoration(
+                    color: Colors.transparent,
+                    border: DashedBorder(
+                      color: palette.arrowRight, // 边框颜色
+                      width: 1.w, // 边框宽度
+                      dashLength: 8.w, // 虚线线段长度
+                      dashGap: 4.w, // 虚线间隔
+                      borderRadius: BorderRadius.circular(AppRadius.md.r), // 圆角
+                    ),
                   ),
-                ),
-                alignment: .center,
-                child: Icon(
-                  Icons.add,
-                  size: 25.w,
-                  color: const Color.fromRGBO(175, 175, 175, 1),
+                  alignment: .center,
+                  child: Icon(
+                    Icons.add,
+                    size: 25.w,
+                    color: palette.arrowRight,
+                  ),
                 ),
               ),
             );
@@ -330,8 +346,8 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
                   Text(
                     _memberList[memberIndex].contactName,
                     style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Colors.black,
+                      fontSize: 13.sp,
+                      color: AppPalette.of(context).textPrimary,
                       overflow: .ellipsis,
                     ),
                   ),
@@ -346,10 +362,11 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
 
   // 构建群聊成员列表区域
   Widget _buildGroupMemberList() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
       padding: EdgeInsets.all(15.w),
-      color: Colors.white,
+      color: palette.surface,
       child: Column(
         children: [
           Column(
@@ -365,14 +382,14 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
                   Text(
                     '更多群成员',
                     style: TextStyle(
-                      fontSize: 16.sp,
-                      color: const Color.fromRGBO(175, 175, 175, 1),
+                      fontSize: 14.sp,
+                      color: AppColors.primary,
                     ),
                   ),
                   Icon(
                     MyIcon.arrowRight,
                     size: 16.sp,
-                    color: const Color.fromRGBO(175, 175, 175, 1),
+                    color: AppColors.primary,
                   ),
                 ],
               ),
@@ -384,20 +401,22 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
 
   // 群聊名称
   Widget _buildGroupName() {
+    final palette = AppPalette.of(context);
     return _buildSettingRow(
       '群聊名称',
       trailing: Text(
         _group?.groupName ?? '',
-        style: TextStyle(color: _hintColor, overflow: .ellipsis),
+        style: TextStyle(color: palette.textHint, overflow: .ellipsis),
       ),
     );
   }
 
   // 群二维码
   Widget _buildGroupQrCode() {
+    final palette = AppPalette.of(context);
     return _buildSettingRow(
       '群二维码',
-      trailing: Icon(MyIcon.qrCode, size: 20.sp, color: _hintColor),
+      trailing: Icon(MyIcon.qrCode, size: 20.sp, color: palette.textHint),
     );
   }
 
@@ -422,7 +441,7 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
     ];
     return Container(
       width: double.infinity,
-      color: Colors.white,
+      color: AppPalette.of(context).surface,
       child: Column(
         children: List.generate(functionList.length, (index) {
           final (item, path) = functionList[index];
@@ -486,7 +505,13 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
       child: Row(
         mainAxisAlignment: .spaceBetween,
         children: [
-          Text('消息免打扰'),
+          Text(
+            '消息免打扰',
+            style: TextStyle(
+              fontSize: 15.sp,
+              color: AppPalette.of(context).textPrimary,
+            ),
+          ),
           WeChatSwitch(value: disturb, onChanged: _toggleDisturb),
         ],
       ),
@@ -515,8 +540,9 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
         child: Text(
           isGroupOwner ? '解散群聊' : '退出群聊',
           style: TextStyle(
-            fontSize: 16.sp,
-            color: Color.fromRGBO(241, 90, 81, 1),
+            fontSize: 15.sp,
+            fontWeight: FontWeight.w500,
+            color: AppColors.danger,
           ),
         ),
       ),
@@ -525,49 +551,52 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(247, 247, 247, 1), // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(
-            247,
-            247,
-            247,
-            1,
-          ), // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-      body: SafeArea(
-        child: ListView(
-          children: [
-            PageHeader(
-              showLeftBackIcon: true,
-              showBorder: false,
-              title: '群聊设置',
-              rightIconList: [
-                GestureDetector(
-                  onTap: _showAllGroupMembers,
-                  child: Icon(MyIcon.search, size: 25.w),
-                ),
-              ],
-              showRightIcon: true,
-            ),
-            _buildGroupMemberList(),
-            SizedBox(height: 10.w),
-            _buildFunction(),
-            SizedBox(height: 10.w),
-            _buildDisturb(),
-            _buildChatHistory(),
-            SizedBox(height: 10.w),
-            _buildExitGroupBtn(),
-          ],
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: ListView(
+            children: [
+              PageHeader(
+                showLeftBackIcon: true,
+                showBorder: true,
+                title: '群聊设置',
+                rightIconList: [
+                  Semantics(
+                    button: true,
+                    label: '查找群成员',
+                    child: InkResponse(
+                      onTap: _showAllGroupMembers,
+                      radius: 22.w,
+                      child: SizedBox(
+                        width: 44.w,
+                        height: 44.w,
+                        child: Center(
+                          child: Icon(
+                            MyIcon.search,
+                            size: 24.w,
+                            color: palette.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                showRightIcon: true,
+              ),
+              _buildGroupMemberList(),
+              SizedBox(height: 8.h),
+              _buildFunction(),
+              SizedBox(height: 8.h),
+              Container(color: palette.surface, child: _buildDisturb()),
+              Container(color: palette.surface, child: _buildChatHistory()),
+              SizedBox(height: 8.h),
+              Container(color: palette.surface, child: _buildExitGroupBtn()),
+              SizedBox(height: 24.h),
+            ],
+          ),
         ),
       ),
     );

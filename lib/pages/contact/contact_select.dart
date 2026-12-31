@@ -13,6 +13,7 @@ import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/highlight_text.dart';
 import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 联系人选择
 class ContactSelectPage extends StatefulWidget {
@@ -125,13 +126,17 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
     }
   }
 
-  // 构建搜索框
-  Widget _buildSearch() {
-    return Container(
-      color: const Color.fromRGBO(237, 237, 237, 1),
-      alignment: .center,
-      padding: EdgeInsets.only(bottom: 10.w, left: 15.w, right: 15.w),
-      child: TextField(
+  // 构建搜索框（胶囊搜索框，跟随明暗主题）
+  Widget _buildSearch(AppPalette palette) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: 10.h, left: 16.w, right: 16.w, top: 4.h),
+      child: Container(
+        height: 40.h,
+        decoration: BoxDecoration(
+          color: palette.inputBg,
+          borderRadius: BorderRadius.circular(20.r),
+        ),
+        child: TextField(
         onChanged: (value) {
           _searchText = value;
           // 使用防抖来调用工具方法
@@ -152,57 +157,36 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
         autofocus: false,
         controller: _searchController,
         textInputAction: TextInputAction.search,
-        style: TextStyle(color: Colors.black, fontSize: 16.sp),
+        style: TextStyle(color: palette.textPrimary, fontSize: 14.sp),
         decoration: InputDecoration(
-          prefixIcon: Padding(
-            padding: EdgeInsets.only(left: 8.w, right: 5.w),
-            child: Icon(
-              Icons.search_outlined,
-              size: 22.w,
-              color: const Color.fromRGBO(131, 131, 136, 1),
-            ),
-          ),
-          prefixIconConstraints: BoxConstraints(),
-          suffixIcon: _searchText.isNotEmpty
-              ? Padding(
-                  padding: EdgeInsetsGeometry.only(right: 8.w),
-                  child: GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _searchText = '';
-                        _searchSeq++;
-                        // 清空输入框内容
-                        _searchController.clear();
-                        _searchResult.clear();
-                      });
-                    },
-                    child: Container(
-                      width: 22.w,
-                      height: 22.w,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: const Color.fromRGBO(178, 178, 178, 1),
-                      ),
-                      alignment: Alignment.center,
-                      child: Icon(Icons.close, color: Colors.white, size: 15.w),
-                    ),
-                  ),
-                )
-              : const SizedBox.shrink(),
-          suffixIconConstraints: BoxConstraints(),
-          contentPadding: EdgeInsets.symmetric(vertical: 6.w),
           isDense: true,
-          filled: true,
-          fillColor: Colors.white,
-          hintText: '搜索',
-          hintStyle: TextStyle(
-            color: const Color.fromRGBO(178, 178, 178, 1),
-            fontSize: 16.sp,
+          border: InputBorder.none,
+          filled: false,
+          prefixIcon: Icon(
+            Icons.search_outlined,
+            size: 20.w,
+            color: palette.textHint,
           ),
-          border: OutlineInputBorder(
-            borderSide: BorderSide.none,
-            borderRadius: BorderRadius.circular(8.r),
-          ),
+          prefixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
+          suffixIcon: _searchText.isNotEmpty
+              ? InkWell(
+                  onTap: () {
+                    setState(() {
+                      _searchText = '';
+                      _searchSeq++;
+                      // 清空输入框内容
+                      _searchController.clear();
+                      _searchResult.clear();
+                    });
+                  },
+                  child: Icon(Icons.cancel, size: 18.w, color: palette.textHint),
+                )
+              : null,
+          suffixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
+          contentPadding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 10.h),
+          hintText: '搜索联系人',
+          hintStyle: TextStyle(color: palette.textHint, fontSize: 14.sp),
+        ),
         ),
       ),
     );
@@ -233,9 +217,10 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
   }) {
     final key = _contactKey(data);
     final isSelected = _selectedIds.contains(key);
+    final palette = AppPalette.of(context);
 
     return InkClick(
-      backgroundColor: Colors.white,
+      backgroundColor: palette.surface,
       onTap: () async {
         if (showCheckbox) {
           // 多选模式：切换选中状态
@@ -258,57 +243,58 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
           Navigator.pop(context, data);
         }
       },
-      child: Container(
-        padding: EdgeInsets.only(left: 15.w),
+      child: Padding(
+        padding: EdgeInsets.only(left: 16.w),
         child: Row(
-          spacing: 15.w,
+          spacing: 12.w,
           children: [
-            ContactAvatar(contactId: key),
+            ContactAvatar(contactId: key, size: 44),
             Expanded(
               child: Container(
-                padding: EdgeInsets.symmetric(vertical: 8.w),
+                height: 60.h,
+                alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
-                      color: const Color.fromRGBO(232, 232, 232, 1),
-                      width: 1.w,
+                      color: palette.divider,
+                      width: 0.5,
                     ),
                   ),
                 ),
-                child: Container(
-                  height: 40.w,
-                  alignment: Alignment.centerLeft,
-                  child: highlightRanges != null && highlightRanges.isNotEmpty
-                      ? HighlightText(
-                          text: _buildContactDisplayName(data),
-                          normalStyle: TextStyle(
-                            color: Colors.black,
-                            fontSize: 15.w,
-                          ),
-                          highlightStyle: TextStyle(
-                            color: const Color.fromRGBO(20, 134, 237, 1),
-                            fontSize: 15.w,
-                          ),
-                          ranges: highlightRanges,
-                        )
-                      : Text(
-                          data.contactName,
-                          style: TextStyle(color: Colors.black, fontSize: 15.w),
+                child: highlightRanges != null && highlightRanges.isNotEmpty
+                    ? HighlightText(
+                        text: _buildContactDisplayName(data),
+                        normalStyle: TextStyle(
+                          color: palette.textPrimary,
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w500,
                         ),
-                ),
+                        highlightStyle: TextStyle(
+                          color: AppColors.primary,
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        ranges: highlightRanges,
+                      )
+                    : Text(
+                        data.contactName,
+                        style: TextStyle(
+                          color: palette.textPrimary,
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
               ),
             ),
             // 多选模式显示复选框
             if (showCheckbox)
               Padding(
-                padding: EdgeInsets.only(right: 15.w),
+                padding: EdgeInsets.only(right: 16.w),
                 child: Icon(
                   isSelected
                       ? Icons.check_circle
                       : Icons.radio_button_unchecked,
-                  color: isSelected
-                      ? const Color.fromRGBO(20, 134, 237, 1)
-                      : const Color.fromRGBO(199, 199, 204, 1),
+                  color: isSelected ? AppColors.primary : palette.arrowRight,
                   size: 22.w,
                 ),
               ),
@@ -321,17 +307,21 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
   // 构建联系人块
   Widget _buildContactPart(String key) {
     final list = _group[key]!;
+    final palette = AppPalette.of(context);
     return Column(
       key: _groupKeyMap[key],
       crossAxisAlignment: .start,
       children: [
-        Padding(
-          padding: EdgeInsetsGeometry.all(10.w),
+        Container(
+          width: double.infinity,
+          color: palette.sectionBg,
+          padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 4.h),
           child: Text(
             key,
             style: TextStyle(
-              fontSize: 16.sp,
-              color: const Color.fromRGBO(114, 114, 114, 1),
+              fontSize: 12.sp,
+              fontWeight: FontWeight.w600,
+              color: palette.textHint,
             ),
           ),
         ),
@@ -419,16 +409,22 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
           children: letters.map((letter) {
             // 是否有联系人
             bool exists = _group.containsKey(letter);
+            final barPalette = AppPalette.of(context);
             return Stack(
               clipBehavior: .none,
               children: [
                 GestureDetector(
                   onTap: exists ? () => _scrollToKey(letter) : null,
                   child: Container(
-                    padding: EdgeInsets.symmetric(vertical: 1.w),
+                    padding: EdgeInsets.symmetric(vertical: 1.h),
                     child: Text(
                       letter,
-                      style: TextStyle(fontSize: 11.sp, color: Colors.black),
+                      style: TextStyle(
+                        fontSize: 11.sp,
+                        color: exists
+                            ? barPalette.textPrimary
+                            : barPalette.textHint,
+                      ),
                     ),
                   ),
                 ),
@@ -483,76 +479,68 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(237, 237, 237, 1), // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(
-            237,
-            237,
-            237,
-            1,
-          ), // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: '选择联系人',
-              backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-              showLeftAvatar: false,
-              showRightIcon: _multiSelect,
-              showLeftBackIcon: true,
-              showBorder: false,
-              rightIconList: _multiSelect
-                  ? [
-                      GestureDetector(
-                        onTap: () {
-                          Navigator.pop(
-                              context, _selectedIds.toList());
-                        },
-                        child: Text(
-                          '完成${_selectedIds.isNotEmpty ? '(${_selectedIds.length})' : ''}',
-                          style: TextStyle(
-                            color: _selectedIds.isNotEmpty
-                                ? const Color.fromRGBO(20, 134, 237, 1)
-                                : const Color.fromRGBO(167, 167, 167, 1),
-                            fontSize: 16.sp,
+      resizeToAvoidBottomInset: true,
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              PageHeader(
+                title: '选择联系人',
+                showRightIcon: _multiSelect,
+                showLeftBackIcon: true,
+                showBorder: true,
+                rightIconList: _multiSelect
+                    ? [
+                        Semantics(
+                          button: _selectedIds.isNotEmpty,
+                          label: '完成',
+                          child: TextButton(
+                            onPressed: _selectedIds.isEmpty
+                                ? null
+                                : () => Navigator.pop(context, _selectedIds.toList()),
+                            style: TextButton.styleFrom(
+                              minimumSize: Size(44.w, 44.h),
+                              padding: EdgeInsets.symmetric(horizontal: 10.w),
+                              foregroundColor: AppColors.primary,
+                              disabledForegroundColor: palette.textHint,
+                            ),
+                            child: Text(
+                              '完成${_selectedIds.isNotEmpty ? '(${_selectedIds.length})' : ''}',
+                              style: TextStyle(
+                                fontSize: 15.sp,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
-                    ]
-                  : [],
-            ),
-            _buildSearch(),
-            Expanded(
-              child: _searchText.trim().isEmpty
-                  ? Stack(
-                      children: [
-                        _buildContactList(),
-                        Positioned(
-                          right: 0,
-                          top: 0,
-                          bottom: 0,
-                          child: GestureDetector(
-                            behavior: .opaque, // 覆盖所有索引栏区域, 拦截事件
-                            child: _buildIndexBar(),
+                      ]
+                    : [],
+              ),
+              _buildSearch(palette),
+              Expanded(
+                child: _searchText.trim().isEmpty
+                    ? Stack(
+                        children: [
+                          _buildContactList(),
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            child: GestureDetector(
+                              behavior: .opaque, // 覆盖所有索引栏区域, 拦截事件
+                              child: _buildIndexBar(),
+                            ),
                           ),
-                        ),
-                      ],
-                    )
-                  : _buildSearchResult(),
-            ),
-          ],
+                        ],
+                      )
+                    : SingleChildScrollView(child: _buildSearchResult()),
+              ),
+            ],
+          ),
         ),
       ),
     );

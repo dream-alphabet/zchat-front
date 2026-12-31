@@ -22,7 +22,11 @@ Future<void> publishMomentsApi({
   for (final file in files) {
     formData.files.add(MapEntry('files', file));
   }
-  await request.upload(Api.publishMoments, formData);
+  // 纯文字发布走较短超时，带图才用 5 分钟上传超时
+  final timeout = files.isEmpty
+      ? const Duration(seconds: 30)
+      : const Duration(minutes: 5);
+  await request.upload(Api.publishMoments, formData, timeout: timeout);
 }
 
 // 获取朋友圈时间线
@@ -109,5 +113,9 @@ Future<PageRes> getUserTimelineApi({
 Future<void> updateMomentsBackgroundApi(MultipartFile file) async {
   final formData = FormData();
   formData.files.add(MapEntry('background', file));
-  await request.upload(Api.updateMomentsBackground, formData);
+  await request.upload(
+    Api.updateMomentsBackground,
+    formData,
+    timeout: const Duration(seconds: 60),
+  );
 }

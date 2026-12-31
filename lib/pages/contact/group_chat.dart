@@ -11,6 +11,7 @@ import 'package:zchat/widgets/chat_blank.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 群聊
 class GroupChatPage extends StatefulWidget {
@@ -28,8 +29,9 @@ class _GroupChatPageState extends State<GroupChatPage> {
 
   // 列表项
   Widget _buildListItem(UserContactRes group, bool showBorder) {
+    final palette = AppPalette.of(context);
     return InkClick(
-      backgroundColor: Colors.white,
+      backgroundColor: palette.surface,
       onTap: () {
         // 优先使用已存在的会话id，无会话时传空串(发送消息后自动创建会话)
         final session = _sessionStore.sessionList.firstWhereOrNull(
@@ -45,33 +47,34 @@ class _GroupChatPageState extends State<GroupChatPage> {
           },
         );
       },
-      child: Container(
-        padding: EdgeInsets.only(left: 15.w),
+      child: Padding(
+        padding: EdgeInsets.only(left: 16.w),
         child: Row(
-          spacing: 15.w,
+          spacing: 12.w,
           children: [
-            ContactAvatar(contactId: group.contactId),
+            ContactAvatar(contactId: group.contactId, size: 44),
             Expanded(
               child: Container(
-                padding: EdgeInsets.symmetric(vertical: 8.w),
+                height: 60.h,
+                alignment: Alignment.centerLeft,
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: showBorder
                         ? BorderSide(
-                            color: const Color.fromRGBO(232, 232, 232, 1),
-                            width: 1.w,
+                            color: palette.divider,
+                            width: 0.5,
                           )
                         : BorderSide.none,
                   ),
                 ),
-                child: Container(
-                  height: 40.w,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    group.contactName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.black, fontSize: 15.w),
+                child: Text(
+                  group.contactName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 15.sp,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
@@ -84,37 +87,40 @@ class _GroupChatPageState extends State<GroupChatPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(247, 247, 247, 1), // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(
-            247,
-            247,
-            247,
-            1,
-          ), // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-      body: Obx(() {
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Obx(() {
         final groups = _userContactController.groupList;
         return ListView.builder(
           itemCount: 1 + (groups.isEmpty ? 1 : groups.length),
           itemBuilder: (context, index) {
             if (index == 0) {
-              return const PageHeader(title: '群聊', showLeftBackIcon: true);
+              return const PageHeader(
+                title: '群聊',
+                showLeftBackIcon: true,
+                showRightIcon: false,
+              );
             }
             if (groups.isEmpty) {
+              if (_userContactController.groupLoading.value) {
+                return Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40.h),
+                  child: const Center(child: CircularProgressIndicator()),
+                );
+              }
               return Padding(
-                padding: EdgeInsetsGeometry.only(top: 30.w),
-                child: ChatBlank(msg: '还没有群聊，快去找朋友创建吧!'),
+                padding: EdgeInsets.symmetric(vertical: 30.h),
+                child: ChatBlank(
+                  msg: '还没有加入群聊',
+                  actionText: '创建群聊',
+                  onAction: () {
+                    Navigator.pushNamed(context, RoutePath.createGroup);
+                  },
+                ),
               );
             }
             final groupIndex = index - 1;
@@ -125,6 +131,8 @@ class _GroupChatPageState extends State<GroupChatPage> {
           },
         );
       }),
+        ),
+      ),
     );
   }
 }

@@ -7,6 +7,8 @@ import 'package:zchat/stores/message.dart';
 class ChatSessionStore extends GetxController {
   // 会话列表
   final sessionList = (<ChatSessionRes>[]).obs;
+  // 是否正在加载会话列表（首屏同步完成前不显示"请开始聊天吧"空态）
+  final loading = true.obs;
 
   // 更新contactName
   void updateContactName(
@@ -65,6 +67,16 @@ class ChatSessionStore extends GetxController {
     _sort();
   }
 
+  // 撤回成功后仅当被撤回的是最新一条才更新会话预览，时间沿用原消息发送时间
+  void updateLastMessageOnRecall(
+    Iterable<ChatMessageRes> messages,
+    ChatMessageRes message,
+  ) {
+    if (isLatestMessage(message, messages)) {
+      updateLastMessage(message.sessionId, '已撤回一条消息', message.sendTime);
+    }
+  }
+
   // 置顶会话排最前，置顶/未置顶内部都按最后消息时间倒序(参考微信)
   void _sort() {
     sessionList.sort((a, b) {
@@ -75,11 +87,16 @@ class ChatSessionStore extends GetxController {
 
   // 获取会话列表
   Future<void> getSessionList() async {
-    sessionList.value = await getChatSessionListApi();
-    if (Get.isRegistered<MessageController>()) {
-      Get.find<MessageController>().retainSessionUnreadCounts(
-        sessionList.map((session) => session.sessionId),
-      );
+    loading.value = true;
+    try {
+      sessionList.value = await getChatSessionListApi();
+      if (Get.isRegistered<MessageController>()) {
+        Get.find<MessageController>().retainSessionUnreadCounts(
+          sessionList.map((session) => session.sessionId),
+        );
+      }
+    } finally {
+      loading.value = false;
     }
   }
 

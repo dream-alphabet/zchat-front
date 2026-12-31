@@ -9,6 +9,7 @@ import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/widgets/wechat_switch.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 添加到通讯录
 class AddContactPage extends StatefulWidget {
@@ -98,23 +99,21 @@ class _AddContactPageState extends State<AddContactPage> {
 
   // 打招呼内容
   Widget _buildApplyInfo() {
+    final palette = AppPalette.of(context);
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 30.w, vertical: 20.w),
+      padding: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 8.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10.w,
+        spacing: 8.h,
         children: [
-          Padding(
-            padding: EdgeInsetsGeometry.only(left: 15.w),
-            child: Text(
-              '打招呼内容',
-              style: TextStyle(color: const Color.fromRGBO(108, 109, 109, 1)),
-            ),
+          Text(
+            '打招呼内容',
+            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
           ),
           TextField(
             controller: _applyInfoController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: Colors.black, fontSize: 16.sp),
+            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
             maxLength: 50,
             maxLines: 3,
             // 去掉计数文本
@@ -127,20 +126,20 @@ class _AddContactPageState extends State<AddContactPage> {
                 }) => const SizedBox.shrink(),
             decoration: InputDecoration(
               filled: true,
-              fillColor: const Color.fromRGBO(247, 247, 247, 1),
-              hintText: '打个招呼吧...',
+              fillColor: palette.inputBg,
+              hintText: '打个招呼吧…',
               hintStyle: TextStyle(
-                color: const Color.fromRGBO(178, 178, 178, 1),
-                fontSize: 16.sp,
+                color: palette.textHint,
+                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
-                horizontal: 15.w,
-                vertical: 12.w,
+                horizontal: 14.w,
+                vertical: 12.h,
               ),
               isDense: true,
               border: OutlineInputBorder(
                 borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(8.r),
+                borderRadius: BorderRadius.circular(AppRadius.lg.r),
               ),
             ),
           ),
@@ -151,40 +150,45 @@ class _AddContactPageState extends State<AddContactPage> {
 
   // 备注(仅好友申请)
   Widget _buildRemark() {
+    final palette = AppPalette.of(context);
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 30.w),
+      padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 8.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10.w,
+        spacing: 8.h,
         children: [
-          Padding(
-            padding: EdgeInsetsGeometry.only(left: 15.w),
-            child: Text(
-              '备注',
-              style: TextStyle(color: const Color.fromRGBO(108, 109, 109, 1)),
-            ),
+          Text(
+            '备注',
+            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
           ),
           TextField(
             controller: _applyRemarkController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: Colors.black, fontSize: 16.sp),
+            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
             maxLength: 20,
+            buildCounter:
+                (
+                  context, {
+                  required currentLength,
+                  required isFocused,
+                  required maxLength,
+                }) => const SizedBox.shrink(),
             decoration: InputDecoration(
               filled: true,
-              fillColor: const Color.fromRGBO(247, 247, 247, 1),
+              fillColor: palette.inputBg,
               hintText: '给朋友设置备注',
               hintStyle: TextStyle(
-                color: const Color.fromRGBO(178, 178, 178, 1),
-                fontSize: 16.sp,
+                color: palette.textHint,
+                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
-                horizontal: 15.w,
-                vertical: 12.w,
+                horizontal: 14.w,
+                vertical: 12.h,
               ),
               isDense: true,
               border: OutlineInputBorder(
                 borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(8.r),
+                borderRadius: BorderRadius.circular(AppRadius.lg.r),
               ),
             ),
           ),
@@ -195,18 +199,27 @@ class _AddContactPageState extends State<AddContactPage> {
 
   // 仅聊天开关(仅好友申请)
   Widget _buildPermission() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      margin: EdgeInsetsGeometry.only(top: 20.w, left: 15.w, right: 15.w),
-      color: Colors.white,
+      margin: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 0),
+      padding: EdgeInsets.fromLTRB(14.w, 4.h, 4.w, 12.h),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg.r),
+        border: Border.all(color: palette.divider, width: 0.5),
+      ),
       child: Column(
         children: [
-          Padding(
-            padding: EdgeInsetsGeometry.symmetric(horizontal: 15.w),
+          SizedBox(
+            height: 44.h,
             child: Row(
               mainAxisAlignment: .spaceBetween,
               children: [
-                Text('仅聊天', style: TextStyle(fontSize: 16.sp)),
+                Text(
+                  '仅聊天',
+                  style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+                ),
                 WeChatSwitch(
                   value: _onlyChat,
                   onChanged: (value) {
@@ -216,14 +229,11 @@ class _AddContactPageState extends State<AddContactPage> {
               ],
             ),
           ),
-          Padding(
-            padding: EdgeInsetsGeometry.fromLTRB(15.w, 0, 15.w, 15.w),
-            child: Text(
-              '仅聊天时，对方只能查看你的聊天记录，不能查看你的朋友圈等',
-              style: TextStyle(
-                fontSize: 13.sp,
-                color: const Color.fromRGBO(174, 174, 174, 1),
-              ),
+          Text(
+            '仅聊天时，对方只能查看你的聊天记录，不能查看你的朋友圈等',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: palette.textSecondary,
             ),
           ),
         ],
@@ -233,59 +243,42 @@ class _AddContactPageState extends State<AddContactPage> {
 
   // 发送按钮
   Widget _buildSendBtn() {
-    return GestureDetector(
-      onTap: _send,
-      child: Container(
-        width: 100.w,
-        padding: EdgeInsets.symmetric(vertical: 12.w),
-        decoration: BoxDecoration(
-          color: const Color.fromRGBO(20, 134, 237, 1),
-          borderRadius: BorderRadius.circular(8.r),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          '发送',
-          style: TextStyle(fontSize: 16.sp, color: Colors.white),
-        ),
-      ),
+    return PrimaryButton(
+      text: '发送',
+      width: 160.w,
+      height: 44,
+      onPressed: _send,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white,
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.white, // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              PageHeader(
-                title: '申请添加朋友',
-                showLeftBackIcon: true,
-                showRightIcon: false,
-                showBorder: false,
-                backgroundColor: Colors.white,
-              ),
-              _buildApplyInfo(),
-              if (_isUserApply) ...[
-                _buildRemark(),
-                _buildPermission(),
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PageHeader(
+                  title: '申请添加朋友',
+                  showLeftBackIcon: true,
+                  showRightIcon: false,
+                  showBorder: true,
+                ),
+                _buildApplyInfo(),
+                if (_isUserApply) ...[
+                  _buildRemark(),
+                  _buildPermission(),
+                ],
+                SizedBox(height: 40.h),
+                Center(child: _buildSendBtn()),
+                SizedBox(height: 24.h),
               ],
-              SizedBox(height: 50.w),
-              _buildSendBtn()
-            ],
+            ),
           ),
         ),
       ),

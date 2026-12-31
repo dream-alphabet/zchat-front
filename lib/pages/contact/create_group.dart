@@ -16,6 +16,7 @@ import 'package:zchat/widgets/page_header.dart';
 
 import '../../stores/contact.dart';
 import '../../stores/session.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 创建群聊
 class CreateGroupPage extends StatefulWidget {
@@ -134,47 +135,49 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
 
   // 群封面
   Widget _buildGroupCover() {
+    final palette = AppPalette.of(context);
     return Padding(
-      padding: .symmetric(horizontal: 30.w, vertical: 10.w),
+      padding: .fromLTRB(16.w, 8.h, 16.w, 8.h),
       child: Column(
         crossAxisAlignment: .start,
-        spacing: 10.w,
+        spacing: 8.h,
         children: [
-          Container(
-            width: double.infinity,
-            padding: EdgeInsetsGeometry.only(left: 15.w),
-            child: Text(
-              '群封面',
-              style: TextStyle(color: const Color.fromRGBO(108, 109, 109, 1)),
+          Text(
+            '群封面',
+            style: TextStyle(
+              fontSize: 13.sp,
+              color: palette.textSecondary,
             ),
           ),
           // 上传区域
-          Padding(
-            padding: .only(left: 15.w),
+          Semantics(
+            button: true,
+            label: '设置群封面',
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: _showUpdateSheet,
               child: _cover == null
                   ? Container(
-                      width: 140.w,
-                      height: 140.w,
+                      width: 96.w,
+                      height: 96.w,
                       decoration: BoxDecoration(
-                        color: const Color.fromRGBO(247, 247, 247, 1),
-                        borderRadius: .circular(8.r),
+                        color: palette.inputBg,
+                        borderRadius: .circular(AppRadius.lg.r),
                       ),
                       alignment: .center,
                       child: Icon(
-                        Icons.upload,
-                        color: const Color.fromRGBO(178, 178, 178, 1),
-                        size: 50.w,
+                        Icons.add_photo_alternate_outlined,
+                        color: palette.textHint,
+                        size: 32.w,
                       ),
                     )
                   : ClipRRect(
-                      borderRadius: .circular(8.r),
+                      borderRadius: .circular(AppRadius.lg.r),
                       clipBehavior: .antiAlias,
                       child: Image.file(
                         _cover!,
-                        width: 140.w,
-                        height: 140.w,
+                        width: 96.w,
+                        height: 96.w,
                         fit: .cover,
                       ),
                     ),
@@ -187,23 +190,21 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
 
   // 群名称
   Widget _buildGroupName() {
+    final palette = AppPalette.of(context);
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 30.w, vertical: 10.w),
+      padding: .symmetric(horizontal: 16.w, vertical: 8.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10.w,
+        spacing: 8.h,
         children: [
-          Padding(
-            padding: EdgeInsetsGeometry.only(left: 15.w),
-            child: Text(
-              '群名称',
-              style: TextStyle(color: const Color.fromRGBO(108, 109, 109, 1)),
-            ),
+          Text(
+            '群名称',
+            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
           ),
           TextField(
             controller: _groupNameController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: Colors.black, fontSize: 16.sp),
+            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
             maxLength: 50,
             maxLines: 1,
             // 去掉计数文本
@@ -216,20 +217,20 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
                 }) => const SizedBox.shrink(),
             decoration: InputDecoration(
               filled: true,
-              fillColor: const Color.fromRGBO(247, 247, 247, 1),
+              fillColor: palette.inputBg,
               hintText: '请输入群名称',
               hintStyle: TextStyle(
-                color: const Color.fromRGBO(178, 178, 178, 1),
-                fontSize: 16.sp,
+                color: palette.textHint,
+                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
-                horizontal: 15.w,
-                vertical: 12.w,
+                horizontal: 14.w,
+                vertical: 12.h,
               ),
               isDense: true,
               border: OutlineInputBorder(
                 borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(8.r),
+                borderRadius: BorderRadius.circular(AppRadius.lg.r),
               ),
             ),
           ),
@@ -240,23 +241,21 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
 
   // 群公告
   Widget _buildGroupNotice() {
+    final palette = AppPalette.of(context);
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 30.w, vertical: 10.w),
+      padding: .symmetric(horizontal: 16.w, vertical: 8.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10.w,
+        spacing: 8.h,
         children: [
-          Padding(
-            padding: EdgeInsetsGeometry.only(left: 15.w),
-            child: Text(
-              '群公告',
-              style: TextStyle(color: const Color.fromRGBO(108, 109, 109, 1)),
-            ),
+          Text(
+            '群公告',
+            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
           ),
           TextField(
             controller: _groupNoticeController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: Colors.black, fontSize: 16.sp),
+            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
             maxLength: 500,
             maxLines: 3,
             // 去掉计数文本
@@ -269,20 +268,20 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
                 }) => const SizedBox.shrink(),
             decoration: InputDecoration(
               filled: true,
-              fillColor: const Color.fromRGBO(247, 247, 247, 1),
+              fillColor: palette.inputBg,
               hintText: '请输入群公告',
               hintStyle: TextStyle(
-                color: const Color.fromRGBO(178, 178, 178, 1),
-                fontSize: 16.sp,
+                color: palette.textHint,
+                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
-                horizontal: 15.w,
-                vertical: 12.w,
+                horizontal: 14.w,
+                vertical: 12.h,
               ),
               isDense: true,
               border: OutlineInputBorder(
                 borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(8.r),
+                borderRadius: BorderRadius.circular(AppRadius.lg.r),
               ),
             ),
           ),
@@ -293,58 +292,41 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
 
   // 创建按钮
   Widget _buildCreateBtn() {
-    return GestureDetector(
-      onTap: _create,
-      child: Container(
-        width: 100.w,
-        padding: EdgeInsets.symmetric(vertical: 12.w),
-        decoration: BoxDecoration(
-          color: const Color.fromRGBO(20, 134, 237, 1),
-          borderRadius: BorderRadius.circular(8.r),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          '创建',
-          style: TextStyle(fontSize: 16.sp, color: Colors.white),
-        ),
-      ),
+    return PrimaryButton(
+      text: '创建',
+      width: 160.w,
+      height: 44,
+      onPressed: _create,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white,
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.white,
-          // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              PageHeader(
-                title: '创建群聊',
-                showLeftBackIcon: true,
-                showRightIcon: false,
-                showBorder: false,
-                backgroundColor: Colors.white,
-              ),
-              _buildGroupCover(),
-              _buildGroupName(),
-              _buildGroupNotice(),
-              SizedBox(height: 50.w),
-              _buildCreateBtn(),
-            ],
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                PageHeader(
+                  title: '创建群聊',
+                  showLeftBackIcon: true,
+                  showRightIcon: false,
+                  showBorder: true,
+                ),
+                SizedBox(height: 8.h),
+                _buildGroupCover(),
+                _buildGroupName(),
+                _buildGroupNotice(),
+                SizedBox(height: 40.h),
+                Center(child: _buildCreateBtn()),
+                SizedBox(height: 24.h),
+              ],
+            ),
           ),
         ),
       ),

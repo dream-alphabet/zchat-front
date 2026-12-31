@@ -15,6 +15,7 @@ import 'package:zchat/stores/session.dart';
 import 'package:zchat/stores/token.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/badge.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 主页
 class MainPage extends StatefulWidget {
@@ -42,11 +43,14 @@ class _MainPageState extends State<MainPage> {
       activeIcon: 'lib/assets/icon/discover_active.png',
       text: '发现',
     ),
+    _Tab(
+      icon: 'lib/assets/icon/me.png',
+      activeIcon: 'lib/assets/icon/me_active.png',
+      text: '我的',
+    ),
   ];
-  // 当前激活的tab栏索引
-  int _currentTabIndex = 1;
-  // PageView控制器
-  final _pageController = PageController(initialPage: 1);
+  // 当前激活的tab栏索引（0 聊天 / 1 通讯录 / 2 发现 / 3 我的）
+  int _currentTabIndex = 0;
   // 消息store（依赖会话 store，需在 initState 中按顺序注册）
   late final MessageController _messageStore;
 
@@ -64,24 +68,31 @@ class _MainPageState extends State<MainPage> {
   }
 
   // 构建底部导航栏项目
+  // 图标 PNG 的笔画是固定的黑/灰，用 ColorFiltered 按选中态重着色：
+  // 选中 = 主色蓝，未选 = 次要灰；深浅色模式都成立
+  Widget _tabIcon(String asset, {required bool active}) {
+    return ColorFiltered(
+      colorFilter: ColorFilter.mode(
+        active ? AppColors.primary : AppPalette.of(context).textSecondary,
+        BlendMode.srcIn,
+      ),
+      child: Image.asset(asset, width: 22.w, height: 22.w),
+    );
+  }
+
   List<BottomNavigationBarItem> _buildTabItems() {
     return List.generate(_tabs.length, (index) {
       int unreadCount = _getUnreadCount(index);
       return BottomNavigationBarItem(
         icon: UnreadCountBadge(
           count: unreadCount,
-          child: Image.asset(_tabs[index].icon, width: 20.w, height: 20.w),
+          child: _tabIcon(_tabs[index].icon, active: false),
         ),
         activeIcon: UnreadCountBadge(
           count: unreadCount,
-          child: Image.asset(
-            _tabs[index].activeIcon,
-            width: 20.w,
-            height: 20.w,
-          ),
+          child: _tabIcon(_tabs[index].activeIcon, active: true),
         ),
         label: _tabs[index].text,
-        backgroundColor: Colors.white,
       );
     });
   }
@@ -122,113 +133,70 @@ class _MainPageState extends State<MainPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(247, 247, 247, 1), // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(
-            247,
-            247,
-            247,
-            1,
-          ), // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
+      backgroundColor: palette.pageBg,
+      // 顶部状态栏透明跟随页面，底部导航栏跟随 chrome
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          bottom: false,
+          // 只通过底部 tab 切换页面，不再支持左右滑动切页
+          child: IndexedStack(
+            index: _currentTabIndex,
+            children: [
+              ChatPage(),
+              ContactPage(),
+              DiscoverPage(),
+              MyPage(),
+            ],
+          ),
         ),
       ),
-      backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-      // 使用IndexedStack保持页面状态
-      body: SafeArea(
-        child: PageView(
-          controller: _pageController,
-          // 左右滑动切换时，更新index
-          onPageChanged: (index) {
-            setState(() {
-              _currentTabIndex = index;
-            });
-          },
-          physics: const ClampingScrollPhysics(),
-          children: [
-            MyPage(
-              onBack: () {
-                _pageController.animateToPage(
-                  1,
-                  duration: Duration(milliseconds: 400),
-                  curve: Curves.easeInOut,
-                );
+      // 底部导航栏（四个 tab 常驻）
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: palette.chrome,
+          border: Border(
+            top: BorderSide(color: palette.divider, width: 1.w),
+          ),
+        ),
+        child: Theme(
+          // 禁用涟漪效果
+          data: Theme.of(context).copyWith(
+            splashColor: Colors.transparent,
+            highlightColor: Colors.transparent,
+            splashFactory: NoSplash.splashFactory,
+          ),
+          child: Obx(
+            () => BottomNavigationBar(
+              enableFeedback: true,
+              type: BottomNavigationBarType.fixed,
+              elevation: 0,
+              onTap: (index) {
+                // 更新index
                 setState(() {
-                  _currentTabIndex = 1;
+                  _currentTabIndex = index;
                 });
               },
+              currentIndex: _currentTabIndex,
+              items: _buildTabItems(),
+              selectedItemColor: AppColors.primary,
+              unselectedItemColor: palette.textSecondary,
+              selectedFontSize: 11.sp,
+              unselectedFontSize: 11.sp,
+              selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
+              unselectedLabelStyle: const TextStyle(
+                fontWeight: FontWeight.w500,
+              ),
+              backgroundColor: palette.chrome,
             ),
-            ChatPage(),
-            ContactPage(),
-            DiscoverPage(),
-          ],
+          ),
         ),
       ),
-      // 底部导航栏(如果是个人中心页面，不显示底部导航栏)
-      bottomNavigationBar: _currentTabIndex > 0
-          ? Container(
-              decoration: BoxDecoration(
-                border: Border(
-                  top: BorderSide(
-                    color: const Color.fromRGBO(232, 232, 232, 1),
-                    width: 1.w,
-                  ),
-                ),
-              ),
-              child: Theme(
-                // 禁用涟漪效果
-                data: Theme.of(context).copyWith(
-                  splashColor: Colors.transparent,
-                  highlightColor: Colors.transparent,
-                  splashFactory: NoSplash.splashFactory,
-                ),
-                child: Obx(
-                  () => BottomNavigationBar(
-                    enableFeedback: true,
-                    type: BottomNavigationBarType.fixed, // 固定样式，适合5个标签
-                    onTap: (index) {
-                      // 带动画地切换页面
-                      _pageController.animateToPage(
-                        index+1,
-                        duration: Duration(milliseconds: 400),
-                        curve: Curves.easeInOut,
-                      );
-                      // 更新index
-                      setState(() {
-                        _currentTabIndex = index+1;
-                      });
-                    },
-                    currentIndex: _currentTabIndex - 1,
-                    items: _buildTabItems(),
-                    selectedItemColor: Colors.black,
-                    unselectedItemColor: const Color.fromRGBO(122, 122, 122, 1),
-                    selectedFontSize: 12.sp,
-                    unselectedFontSize: 12.sp,
-                    selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600),
-                    unselectedLabelStyle: TextStyle(
-                      fontWeight: FontWeight.w600,
-                    ),
-                    backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-                  ),
-                ),
-              ),
-            )
-          : const SizedBox.shrink(),
     );
   }
 
-  @override
-  void dispose() {
-    _pageController.dispose();
-    super.dispose();
-  }
 }
 
 // tab数据类

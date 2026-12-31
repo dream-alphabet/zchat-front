@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:zchat/common/animation.dart';
 import 'package:zchat/common/icon.dart';
 import 'package:zchat/common/constants.dart';
-import 'package:zchat/pages/my/my.dart';
-import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/widgets/app_menu.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 页面头部组件
 class PageHeader extends StatefulWidget {
@@ -13,28 +12,26 @@ class PageHeader extends StatefulWidget {
   final bool showRightIcon;
   // 是否显示左侧返回图标
   final bool showLeftBackIcon;
-  // 是否显示左侧用户头像
-  final bool showLeftAvatar;
-  // 用户id
-  final String? userId;
   final bool showBorder;
-  final Color backgroundColor;
+  // 为空时跟随主题（浅色白 / 深色 surfaceDark）
+  final Color? backgroundColor;
   final void Function()? onBack;
   final List<Widget> rightIconList;
-  // 图标颜色
-  final Color iconColor;
+  // 图标颜色，为空时跟随主题
+  final Color? iconColor;
+  // 为 true 时标题靠左放大（一级页面，类似 iOS Large Title 的顶部）
+  final bool large;
 
   const PageHeader({
     required this.title,
     this.showRightIcon = true,
     this.showLeftBackIcon = false,
-    this.showLeftAvatar = false,
-    this.userId,
     this.showBorder = true,
-    this.backgroundColor = const Color.fromRGBO(247, 247, 247, 1),
+    this.backgroundColor,
     this.onBack,
     this.rightIconList = const [],
-    this.iconColor = Colors.black,
+    this.iconColor,
+    this.large = false,
     super.key,
   });
 
@@ -43,98 +40,92 @@ class PageHeader extends StatefulWidget {
 }
 
 class _PageHeaderState extends State<PageHeader> {
+  // 打开中的自定义菜单关闭回调，页面销毁时兜底关闭避免透明遮罩残留
+  VoidCallback? _closeMenu;
+
+  @override
+  void dispose() {
+    _closeMenu?.call();
+    super.dispose();
+  }
+
+  // 44×44 最小点击热区 + 屏幕阅读器标签
+  Widget _tapTarget({
+    required String label,
+    required VoidCallback onTap,
+    required Widget child,
+  }) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(22.w),
+        child: SizedBox(
+          width: 44.w,
+          height: 44.w,
+          child: Center(child: child),
+        ),
+      ),
+    );
+  }
+
   // 构建右侧图标列表(默认是搜索和添加图标，可以通过rightIconList属性覆盖)
-  Widget _buildIconList() {
+  Widget _buildIconList(AppPalette palette) {
+    final iconColor = widget.iconColor ?? palette.textPrimary;
     return Row(
-      spacing: 10.w,
+      spacing: 4.w,
       children: widget.rightIconList.isEmpty
           ? [
-              GestureDetector(
+              _tapTarget(
+                label: '搜索',
                 onTap: () {
                   // 跳转到搜索联系人页面
                   Navigator.pushNamed(context, RoutePath.searchContact);
                 },
-                child: Icon(MyIcon.search, size: 25.w, color: widget.iconColor),
+                child: Icon(MyIcon.search, size: 24.w, color: iconColor),
               ),
-              PopupMenuButton<String>(
-                // 自定义图标
-                icon: Icon(MyIcon.add, size: 25.w, color: widget.iconColor),
-                // 弹出位置
-                offset: Offset(0, 40.w),
-                // 圆角
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.zero),
-                // 颜色
-                color: Colors.white,
-                menuPadding: EdgeInsets.all(0),
-                // 菜单项
-                itemBuilder: (BuildContext context) => [
-                  PopupMenuItem<String>(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 10.w,
-                      vertical: 12.w,
-                    ),
-                    value: RoutePath.createGroup,
-                    child: Row(
-                      children: [
-                        Icon(
-                          MyIcon.groupChat,
-                          color: const Color.fromRGBO(0, 95, 255, 1),
-                          size: 26.w,
+              // 自定义菜单（不用 PopupMenuButton）
+              Semantics(
+                button: true,
+                label: '更多操作',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(22.w),
+                  onTap: () {
+                    final box = context.findRenderObject() as RenderBox?;
+                    if (box == null) return;
+                    final offset = box.localToGlobal(Offset.zero);
+                    _closeMenu?.call();
+                    _closeMenu = showAppMenu(
+                      context,
+                      Offset(offset.dx + box.size.width - AppMenuWidth.value.w, offset.dy + box.size.height),
+                      [
+                        AppMenuItem(
+                          label: '创建群聊',
+                          icon: MyIcon.groupChat,
+                          onTap: () => Navigator.pushNamed(context, RoutePath.createGroup),
                         ),
-                        SizedBox(width: 12.w),
-                        Text(
-                          '创建群聊',
-                          style: TextStyle(color: Colors.black, fontSize: 15.w),
+                        AppMenuItem(
+                          label: '添加朋友',
+                          icon: MyIcon.newFriend,
+                          onTap: () => Navigator.pushNamed(context, RoutePath.addFriend),
                         ),
-                      ],
-                    ),
-                  ),
-                  PopupMenuItem<String>(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 10.w,
-                      vertical: 12.w,
-                    ),
-                    value: RoutePath.addFriend,
-                    child: Row(
-                      children: [
-                        Icon(
-                          MyIcon.newFriend,
-                          color: const Color.fromRGBO(0, 95, 255, 1),
-                          size: 26.w,
-                        ),
-                        SizedBox(width: 12.w),
-                        Text(
-                          '添加朋友',
-                          style: TextStyle(color: Colors.black, fontSize: 15.w),
+                        AppMenuItem(
+                          label: '扫一扫',
+                          icon: MyIcon.scan,
+                          onTap: () => Navigator.pushNamed(context, RoutePath.scan),
                         ),
                       ],
+                    );
+                  },
+                  child: SizedBox(
+                    width: 44.w,
+                    height: 44.w,
+                    child: Center(
+                      child: Icon(MyIcon.add, size: 24.w, color: iconColor),
                     ),
                   ),
-                  PopupMenuItem<String>(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: 10.w,
-                      vertical: 12.w,
-                    ),
-                    value: RoutePath.scan,
-                    child: Row(
-                      children: [
-                        Icon(
-                          MyIcon.scan,
-                          color: const Color.fromRGBO(0, 95, 255, 1),
-                          size: 26.w,
-                        ),
-                        SizedBox(width: 12.w),
-                        Text(
-                          '扫一扫',
-                          style: TextStyle(color: Colors.black, fontSize: 15.w),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-                onSelected: (String value) {
-                  Navigator.pushNamed(context, value);
-                },
+                ),
               ),
             ]
           : widget.rightIconList,
@@ -142,8 +133,9 @@ class _PageHeaderState extends State<PageHeader> {
   }
 
   // 构建左侧返回图标
-  Widget _buildLeftBackIcon() {
-    return GestureDetector(
+  Widget _buildLeftBackIcon(Color color) {
+    return _tapTarget(
+      label: '返回',
       onTap: () {
         // 如果没有传递onBack，默认回退上一页
         final onBack = widget.onBack;
@@ -153,73 +145,71 @@ class _PageHeaderState extends State<PageHeader> {
         }
         Navigator.pop(context);
       },
-      child: Icon(Icons.arrow_back_ios, size: 20.sp, color: widget.iconColor),
-    );
-  }
-
-  // 构建左侧用户头像
-  Widget _buildLeftAvatar() {
-    return GestureDetector(
-      onTap: () {
-        // 跳转到用户中心页面
-        Navigator.push(
-          context,
-          RouteUtils.slideRight(
-            (ctx) => MyPage(),
-            settings: RouteSettings(name: RoutePath.my),
-          ),
-        );
-      },
-      child: ContactAvatar(contactId: widget.userId ?? '-1'),
+      child: Icon(Icons.arrow_back_ios_new_rounded, size: 20.sp, color: color),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Container(
-          width: double.infinity,
-          height: 50.w,
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: widget.showBorder
-                  ? BorderSide(
-                      color: const Color.fromRGBO(232, 232, 232, 1),
-                      width: 1.w,
-                    )
-                  : BorderSide.none,
+    final palette = AppPalette.of(context);
+    final iconColor = widget.iconColor ?? palette.textPrimary;
+    return Container(
+      width: double.infinity,
+      constraints: BoxConstraints(minHeight: 50.h),
+      decoration: BoxDecoration(
+        color: widget.backgroundColor ?? palette.chrome,
+        border: widget.showBorder
+            ? Border(
+                bottom: BorderSide(color: palette.divider, width: 1.w),
+              )
+            : null,
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          if (widget.large)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 16.w,
+                  top: 4.h,
+                  bottom: 4.h,
+                ),
+                child: Text(
+                  widget.title,
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 20.sp,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.2.sp,
+                  ),
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: EdgeInsets.symmetric(horizontal: 96.w, vertical: 4.h),
+              child: Text(
+                widget.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: palette.textPrimary,
+                  fontSize: 16.sp,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             ),
-            color: widget.backgroundColor,
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            widget.title,
-            style: TextStyle(color: Colors.black, fontSize: 16.sp),
-          ),
-        ),
-        if (widget.showLeftBackIcon)
-          Positioned(
-            top: 0,
-            bottom: 0,
-            left: 25.w,
-            child: Center(child: _buildLeftBackIcon()),
-          ),
-        if (widget.showLeftAvatar)
-          Positioned(
-            top: 0,
-            bottom: 0,
-            left: 15.w,
-            child: Center(child: _buildLeftAvatar()),
-          ),
-        if (widget.showRightIcon)
-          Positioned(
-            top: 0,
-            bottom: 0,
-            right: 25.w,
-            child: Center(child: _buildIconList()),
-          ),
-      ],
+          if (widget.showLeftBackIcon)
+            Positioned(
+              left: 6.w,
+              child: _buildLeftBackIcon(iconColor),
+            ),
+          if (widget.showRightIcon)
+            Positioned(right: 8.w, child: _buildIconList(palette)),
+        ],
+      ),
     );
   }
 }

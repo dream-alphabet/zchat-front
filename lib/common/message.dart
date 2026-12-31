@@ -3,6 +3,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:zchat/common/utils.dart';
 import 'package:zchat/routes/index.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 全局消息提示类
 class MessageUtils {
@@ -113,6 +114,7 @@ class _MessageOverlayState extends State<_MessageOverlay>
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Positioned(
       top: 15.w,
       left: 0,
@@ -126,8 +128,9 @@ class _MessageOverlayState extends State<_MessageOverlay>
               margin: EdgeInsets.all(10.w),
               padding: EdgeInsets.all(15.w),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: palette.surface,
                 borderRadius: BorderRadius.circular(12.r),
+                border: Border.all(color: palette.divider, width: 0.5),
               ),
               child: Row(
                 spacing: 10.w,
@@ -143,7 +146,7 @@ class _MessageOverlayState extends State<_MessageOverlay>
                         Text(
                           widget.contactName,
                           style: TextStyle(
-                            color: Colors.black,
+                            color: palette.textPrimary,
                             fontSize: 16.sp,
                             fontWeight: .normal,
                             decoration: .none,
@@ -152,7 +155,7 @@ class _MessageOverlayState extends State<_MessageOverlay>
                         Text(
                           widget.message,
                           style: TextStyle(
-                            color: Colors.black,
+                            color: palette.textSecondary,
                             fontSize: 16.sp,
                             fontWeight: .normal,
                             decoration: .none,
@@ -166,7 +169,7 @@ class _MessageOverlayState extends State<_MessageOverlay>
                   Text(
                     formatTimestamp(widget.sendTime),
                     style: TextStyle(
-                      color: Colors.black,
+                      color: palette.textHint,
                       fontSize: 16.sp,
                       fontWeight: .normal,
                       decoration: .none,

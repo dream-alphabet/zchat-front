@@ -7,6 +7,7 @@ import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/user.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 个性签名编辑
 class PersonDescPage extends StatefulWidget {
@@ -51,62 +52,66 @@ class _PersonDescPageState extends State<PersonDescPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: '个性签名',
-              showLeftBackIcon: true,
-              backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-              showRightIcon: true,
-              showBorder: false,
-              rightIconList: [
-                GestureDetector(
-                  onTap: _save,
-                  child: Text(
-                    '完成',
-                    style: TextStyle(
-                      fontSize: 16.sp,
-                      color: const Color.fromRGBO(20, 134, 237, 1),
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              PageHeader(
+                title: '个性签名',
+                showLeftBackIcon: true,
+                showRightIcon: true,
+                showBorder: true,
+                rightIconList: [
+                  Semantics(
+                    button: true,
+                    label: '保存',
+                    child: TextButton(
+                      onPressed: _save,
+                      style: TextButton.styleFrom(
+                        minimumSize: Size(44.w, 44.h),
+                        padding: EdgeInsets.symmetric(horizontal: 10.w),
+                        foregroundColor: AppColors.primary,
+                      ),
+                      child: Text(
+                        '完成',
+                        style: TextStyle(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                width: double.infinity,
+                margin: EdgeInsets.fromLTRB(16.w, 12.h, 16.w, 0),
+                color: palette.surface,
+                padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
+                child: TextField(
+                  controller: _descController,
+                  maxLength: 200,
+                  maxLines: 3,
+                  style: TextStyle(
+                    color: palette.textPrimary,
+                    fontSize: 15.sp,
+                  ),
+                  decoration: InputDecoration(
+                    border: InputBorder.none,
+                    hintText: '请输入个性签名',
+                    hintStyle: TextStyle(
+                      color: palette.textHint,
+                      fontSize: 15.sp,
                     ),
                   ),
                 ),
-              ],
-            ),
-            Container(
-              width: double.infinity,
-              margin: EdgeInsets.symmetric(horizontal: 15.w, vertical: 15.w),
-              color: Colors.white,
-              padding: EdgeInsets.all(15.w),
-              child: TextField(
-                controller: _descController,
-                maxLength: 200,
-                maxLines: 3,
-                style: TextStyle(color: Colors.black, fontSize: 16.sp),
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  hintText: '请输入个性签名',
-                  hintStyle: TextStyle(
-                    color: const Color.fromRGBO(178, 178, 178, 1),
-                  ),
-                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

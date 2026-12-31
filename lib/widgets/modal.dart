@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/ink_click.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 个人卡片组件
 class PersonCard extends StatelessWidget {
@@ -14,12 +15,14 @@ class PersonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Container(
       width: 250.w,
-      padding: .all(10.w),
+      padding: .all(12.w),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: .circular(5.r),
+        color: palette.surface,
+        borderRadius: .circular(AppRadius.bubble.r),
+        border: Border.all(color: palette.divider),
       ),
       child: Column(
         crossAxisAlignment: .start,
@@ -32,7 +35,11 @@ class PersonCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   contact.contactName,
-                  style: TextStyle(fontSize: 16.sp, color: Colors.black),
+                  style: TextStyle(
+                    fontSize: 16.sp,
+                    fontWeight: FontWeight.w600,
+                    color: palette.textPrimary,
+                  ),
                   overflow: .ellipsis,
                 ),
               ),
@@ -41,8 +48,8 @@ class PersonCard extends StatelessWidget {
           Text(
             type,
             style: TextStyle(
-              fontSize: 14.sp,
-              color: const Color.fromRGBO(110, 110, 108, 1),
+              fontSize: 13.sp,
+              color: palette.textSecondary,
             ),
           ),
         ],
@@ -86,14 +93,14 @@ Future<bool?> showSendConfirmModal(
   String type = '个人名片',
 }) {
   return showModalBottomSheet<bool>(
-    backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
+    backgroundColor: AppPalette.of(context).surface,
     context: context,
     builder: (context) {
       return SafeArea(
         child: ClipRRect(
           borderRadius: .only(
-            topLeft: .circular(5.r),
-            topRight: .circular(5.r),
+            topLeft: .circular(AppRadius.lg.r),
+            topRight: .circular(AppRadius.lg.r),
           ),
           clipBehavior: .antiAlias,
           child: Container(
@@ -101,14 +108,27 @@ Future<bool?> showSendConfirmModal(
             padding: .only(left: 15.w, right: 15.w, top: 15.w, bottom: 40.w),
             child: Column(
               mainAxisSize: .min,
-              spacing: 10.w,
+              spacing: 12.h,
               children: [
                 Row(
                   spacing: 10.w,
                   children: [
-                    Text('发送给:'),
-                    ContactAvatar(contactId: receiver.contactId),
-                    Text(receiver.contactName),
+                    Text(
+                      '发送给：',
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: AppPalette.of(context).textSecondary,
+                      ),
+                    ),
+                    ContactAvatar(contactId: receiver.contactId, size: 36),
+                    Text(
+                      receiver.contactName,
+                      style: TextStyle(
+                        fontSize: 15.sp,
+                        fontWeight: FontWeight.w500,
+                        color: AppPalette.of(context).textPrimary,
+                      ),
+                    ),
                   ],
                 ),
                 // 个人名片
@@ -117,47 +137,40 @@ Future<bool?> showSendConfirmModal(
                   mainAxisAlignment: .center,
                   spacing: 15.w,
                   children: [
-                    GestureDetector(
-                      onTap: () {
-                        Navigator.pop(context, false);
-                      },
-                      child: Container(
-                        width: 100.w,
-                        decoration: BoxDecoration(
-                          color: const Color.fromRGBO(247, 247, 247, 1),
-                          borderRadius: BorderRadius.circular(8.r),
-                        ),
-                        padding: EdgeInsets.symmetric(vertical: 10.w),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '取消',
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            color: Colors.black,
+                    Semantics(
+                      button: true,
+                      label: '取消',
+                      child: Material(
+                        color: AppPalette.of(context).inputBg,
+                        borderRadius: BorderRadius.circular(AppRadius.pill.w),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.pill.w),
+                          onTap: () {
+                            Navigator.pop(context, false);
+                          },
+                          child: Container(
+                            width: 110.w,
+                            height: 44.h,
+                            alignment: Alignment.center,
+                            child: Text(
+                              '取消',
+                              style: TextStyle(
+                                fontSize: 15.sp,
+                                fontWeight: FontWeight.w500,
+                                color: AppPalette.of(context).textPrimary,
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    GestureDetector(
-                      onTap: () {
+                    PrimaryButton(
+                      text: '发送',
+                      width: 110.w,
+                      height: 44,
+                      onPressed: () {
                         Navigator.pop(context, true);
                       },
-                      child: Container(
-                        width: 100.w,
-                        decoration: BoxDecoration(
-                          color: const Color.fromRGBO(20, 134, 237, 1),
-                          borderRadius: BorderRadius.circular(8.r),
-                        ),
-                        padding: EdgeInsets.symmetric(vertical: 10.w),
-                        alignment: Alignment.center,
-                        child: Text(
-                          '发送',
-                          style: TextStyle(
-                            fontSize: 16.sp,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
                     ),
                   ],
                 ),
@@ -174,14 +187,14 @@ Future<bool?> showSendConfirmModal(
 void showMyBottomSheet(BuildContext context, List<SheetItem> items) {
   // 显示BottomSheet
   showModalBottomSheet(
-    backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
+    backgroundColor: AppPalette.of(context).surface,
     context: context,
     builder: (ctx) {
       return SafeArea(
         child: ClipRRect(
           borderRadius: .only(
-            topLeft: .circular(10.r),
-            topRight: .circular(10.r),
+            topLeft: .circular(AppRadius.lg.r),
+            topRight: .circular(AppRadius.lg.r),
           ),
           clipBehavior: .antiAlias,
           child: Column(
@@ -220,22 +233,25 @@ Widget _buildSheetItem(BuildContext sheetContext, SheetItem item) {
       Navigator.pop(sheetContext);
       item.onTap();
     },
-    backgroundColor: Colors.white,
+    backgroundColor: AppPalette.of(sheetContext).surface,
     child: Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(vertical: 15.w),
+      height: 52.h,
       alignment: .center,
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            width: 1.w,
-            color: const Color.fromRGBO(237, 237, 237, 1),
+            width: 0.5,
+            color: AppPalette.of(sheetContext).divider,
           ),
         ),
       ),
       child: Text(
         item.text,
-        style: TextStyle(color: Colors.black, fontSize: 16.sp),
+        style: TextStyle(
+          color: AppPalette.of(sheetContext).textPrimary,
+          fontSize: 15.sp,
+        ),
       ),
     ),
   );

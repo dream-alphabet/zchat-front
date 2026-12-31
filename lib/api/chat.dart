@@ -13,15 +13,13 @@ Future<List<ChatSessionRes>> getChatSessionListApi() async {
   );
 }
 
-// 发送消息：普通文本走默认短超时，带文件/语音的消息使用 5 分钟上传超时
+// 发送消息：带文件的走 5 分钟上传超时；文本/语音等也统一用 multipart，但用较短超时减少断网等待
 Future<ChatMessageRes> sendMessageApi(SendMsgReq data) async {
-  if (data.file == null) {
-    return ChatMessageRes.fromJson(
-      await request.post(Api.sendMessage, data: data.toJson(), isFormData: true),
-    );
-  }
   final formData = FormData.fromMap(data.toJson());
-  return ChatMessageRes.fromJson(await request.upload(Api.sendMessage, formData));
+  final timeout = data.file == null ? const Duration(seconds: 30) : const Duration(minutes: 5);
+  return ChatMessageRes.fromJson(
+    await request.upload(Api.sendMessage, formData, timeout: timeout),
+  );
 }
 
 // 获取消息列表

@@ -21,12 +21,11 @@ import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/widgets/modal.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/widgets/wechat_switch.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 用户中心页面
 class MyPage extends StatefulWidget {
-  final void Function()? onBack;
-
-  const MyPage({super.key, this.onBack});
+  const MyPage({super.key});
 
   @override
   State<MyPage> createState() => _MyPageState();
@@ -35,21 +34,6 @@ class MyPage extends StatefulWidget {
 class _MyPageState extends State<MyPage> {
   // 用户store
   final _userController = Get.find<UserController>();
-  // 是否是底部tab展示(不是独立路由打开)
-  bool _isTab = true;
-
-  @override
-  void initState() {
-    super.initState();
-    // 判断当前路由是tab还是独立页面
-    Future.microtask(() {
-      if (!mounted) return;
-      if (ModalRoute.of(context) != null) {
-        _isTab = ModalRoute.of(context)!.settings.name != RoutePath.my;
-        setState(() {});
-      }
-    });
-  }
 
   // 修改头像
   Future<void> _updateAvatar(ImageSource source) async {
@@ -130,6 +114,8 @@ class _MyPageState extends State<MyPage> {
       context,
       '是否确定退出登录',
       showCancel: true,
+      confirmText: '退出登录',
+      destructive: true,
     );
     if (result == null || !result) {
       return;
@@ -153,20 +139,6 @@ class _MyPageState extends State<MyPage> {
     );
   }
 
-  // 返回上一页
-  void _goBack() {
-    // 判断当前路由是个人中心还是主页
-    final routeName = ModalRoute.of(context)!.settings.name;
-    // 是个人中心页面，说明是跳转过来的
-    if (routeName == RoutePath.my) {
-      Navigator.pop(context);
-    } else {
-      // 不是说明是在main主页
-      if (widget.onBack != null) {
-        widget.onBack!();
-      }
-    }
-  }
 
   // 性别显示文案
   String get _genderText {
@@ -188,18 +160,24 @@ class _MyPageState extends State<MyPage> {
 
   // 顶部个人信息卡片
   Widget _buildUserCard() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      color: Colors.white,
-      padding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 25.w),
+      color: palette.surface,
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 20.h),
       child: Row(
-        spacing: 15.w,
+        spacing: 14.w,
         children: [
-          GestureDetector(
-            onTap: _showUpdateSheet,
-            child: ContactAvatar(
-              contactId: _userController.userInfo.value?.userId ?? '-1',
-              size: 60,
+          Semantics(
+            button: true,
+            label: '修改头像',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _showUpdateSheet,
+              child: ContactAvatar(
+                contactId: _userController.userInfo.value?.userId ?? '-1',
+                size: 64,
+              ),
             ),
           ),
           Expanded(
@@ -210,15 +188,16 @@ class _MyPageState extends State<MyPage> {
                 Text(
                   _userController.userInfo.value?.nickname ?? '',
                   style: TextStyle(
-                    fontSize: 20.sp,
-                    fontWeight: FontWeight.bold,
+                    fontSize: 19.sp,
+                    fontWeight: FontWeight.w700,
+                    color: palette.textPrimary,
                   ),
                 ),
                 Text(
                   _userController.userInfo.value?.email ?? '',
                   style: TextStyle(
                     fontSize: 13.sp,
-                    color: const Color.fromRGBO(174, 174, 174, 1),
+                    color: palette.textSecondary,
                   ),
                 ),
                 Text(
@@ -227,7 +206,7 @@ class _MyPageState extends State<MyPage> {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13.sp,
-                    color: const Color.fromRGBO(174, 174, 174, 1),
+                    color: palette.textSecondary,
                   ),
                 ),
               ],
@@ -244,7 +223,7 @@ class _MyPageState extends State<MyPage> {
       text,
       style: TextStyle(
         fontSize: 14.sp,
-        color: const Color.fromRGBO(174, 174, 174, 1),
+        color: AppPalette.of(context).textHint,
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -259,43 +238,54 @@ class _MyPageState extends State<MyPage> {
     bool showBorder = false,
     VoidCallback? onTap,
   }) {
-    return InkClick(
-      backgroundColor: Colors.white,
-      onTap: onTap,
-      child: Container(
-        height: 60.w,
-        padding: EdgeInsets.symmetric(horizontal: 15.w),
-        decoration: BoxDecoration(
-          border: showBorder
-              ? Border(
-                  bottom: BorderSide(
-                    color: const Color.fromRGBO(237, 237, 237, 1),
-                    width: 1.w,
-                  ),
-                )
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: .spaceBetween,
-          children: [
-            if (leading != null) ...[leading, SizedBox(width: 20.w)],
-            Expanded(
-              child: Text(title, style: TextStyle(fontSize: 16.sp)),
-            ),
-            if (trailing != null) ...[
-              SizedBox(width: 10.w),
-              // Flexible防止长文本(如个性签名)撑爆行布局
+    final palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: title,
+      child: InkClick(
+        backgroundColor: palette.surface,
+        onTap: onTap,
+        child: Container(
+          height: 52.h,
+          padding: EdgeInsets.symmetric(horizontal: 16.w),
+          decoration: BoxDecoration(
+            border: showBorder
+                ? Border(
+                    bottom: BorderSide(
+                      color: palette.divider,
+                      width: 0.5,
+                    ),
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: .spaceBetween,
+            children: [
+              if (leading != null) ...[leading, SizedBox(width: 12.w)],
               Expanded(
-                child: Align(alignment: .centerEnd, child: trailing),
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+              if (trailing != null) ...[
+                SizedBox(width: 10.w),
+                // Flexible防止长文本(如个性签名)撑爆行布局
+                Expanded(
+                  child: Align(alignment: .centerEnd, child: trailing),
+                ),
+              ],
+              SizedBox(width: 6.w),
+              Icon(
+                MyIcon.arrowRight,
+                color: palette.arrowRight,
+                size: 15.w,
               ),
             ],
-            SizedBox(width: 10.w),
-            Icon(
-              MyIcon.arrowRight,
-              color: const Color.fromRGBO(179, 179, 179, 1),
-              size: 15.w,
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -303,17 +293,23 @@ class _MyPageState extends State<MyPage> {
 
   // 退出登录按钮
   Widget _buildLogoutBtn() {
-    return InkClick(
-      backgroundColor: Colors.white,
-      onTap: _logout,
-      child: Container(
-        height: 60.w,
-        alignment: Alignment.center,
-        child: Text(
-          '退出登录',
-          style: TextStyle(
-            fontSize: 16.sp,
-            color: const Color.fromRGBO(241, 90, 81, 1),
+    final palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: '退出登录',
+      child: InkClick(
+        backgroundColor: palette.surface,
+        onTap: _logout,
+        child: Container(
+          height: 52.h,
+          alignment: Alignment.center,
+          child: Text(
+            '退出登录',
+            style: TextStyle(
+              fontSize: 15.sp,
+              fontWeight: FontWeight.w500,
+              color: AppColors.danger,
+            ),
           ),
         ),
       ),
@@ -322,46 +318,29 @@ class _MyPageState extends State<MyPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(237, 237, 237, 1), // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(
-            237,
-            237,
-            237,
-            1,
-          ), // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: '用户中心',
-              showLeftBackIcon: !_isTab,
-              showLeftAvatar: false,
-              showBorder: false,
-              onBack: _goBack,
-              backgroundColor: Colors.white,
-            ),
-            Expanded(
-              child: ListView(
-                children: [
-                  // 顶部个人信息卡片
-                  Obx(() => _buildUserCard()),
-                  SizedBox(height: 10.w),
-                  // 朋友圈、我的二维码
-                  Container(
-                    color: Colors.white,
-                    child: Column(
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              PageHeader(
+                title: '我的',
+                large: true,
+                showBorder: false,
+              ),
+              Expanded(
+                child: ListView(
+                  children: [
+                    // 顶部个人信息卡片
+                    Obx(() => _buildUserCard()),
+                    SizedBox(height: 8.h),
+                    // 朋友圈、我的二维码
+                    Container(
+                      color: palette.surface,
+                      child: Column(
                       children: [
                         _buildNavRow(
                           leading: Image.asset(
@@ -390,21 +369,21 @@ class _MyPageState extends State<MyPage> {
                           leading: Icon(
                             MyIcon.myQrCode,
                             size: 20.w,
-                            color: const Color.fromRGBO(0, 95, 255, 1),
+                            color: AppColors.primary,
                           ),
                           title: '我的二维码',
                           onTap: () =>
                               Navigator.pushNamed(context, RoutePath.myQRCode),
                         ),
                       ],
+                      ),
                     ),
-                  ),
-                  SizedBox(height: 10.w),
-                  // 性别、个性签名、添加类型
-                  Obx(
-                    () => Container(
-                      color: Colors.white,
-                      child: Column(
+                    SizedBox(height: 8.h),
+                    // 性别、个性签名、添加类型
+                    Obx(
+                      () => Container(
+                        color: palette.surface,
+                        child: Column(
                         children: [
                           _buildNavRow(
                             title: '性别',
@@ -423,17 +402,20 @@ class _MyPageState extends State<MyPage> {
                             ),
                           ),
                           InkClick(
-                            backgroundColor: Colors.white,
+                            backgroundColor: palette.surface,
                             child: Container(
-                              height: 60.w,
-                              padding: EdgeInsets.symmetric(horizontal: 15.w),
+                              height: 52.h,
+                              padding: EdgeInsets.symmetric(horizontal: 16.w),
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
                                     '加我为朋友时需要验证',
-                                    style: TextStyle(fontSize: 16.sp),
+                                    style: TextStyle(
+                                      fontSize: 15.sp,
+                                      color: palette.textPrimary,
+                                    ),
                                   ),
                                   WeChatSwitch(
                                     value:
@@ -453,13 +435,14 @@ class _MyPageState extends State<MyPage> {
                       ),
                     ),
                   ),
-                  SizedBox(height: 10.w),
-                  // 退出登录
-                  _buildLogoutBtn(),
-                ],
+                    SizedBox(height: 8.h),
+                    // 退出登录
+                    _buildLogoutBtn(),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

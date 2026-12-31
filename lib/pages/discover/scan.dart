@@ -11,6 +11,7 @@ import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/common.dart';
 import 'package:zchat/widgets/dialog.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 扫一扫
 class ScanPage extends StatefulWidget {
@@ -358,7 +359,7 @@ class _ScanPageState extends State<ScanPage>
                   gradient: LinearGradient(
                     colors: [
                       Colors.transparent,
-                      const Color.fromRGBO(20, 134, 237, 1),
+                      AppColors.primary,
                       Colors.transparent,
                     ],
                     stops: const [0.0, 0.5, 1.0],
@@ -444,6 +445,7 @@ class _ScanPageState extends State<ScanPage>
     } catch (e) {
       // 如果处理二维码失败，提示用户并继续扫描（点外部/返回关闭弹窗也要恢复）
       print('处理二维码失败：$e');
+      if (!mounted) return;
       showPromptDialog(context, '解析二维码失败').whenComplete(() {
         if (mounted) {
           _processing = false;
@@ -510,7 +512,7 @@ class _CornerPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     // 绘制扫描框角落
     final paint = Paint()
-      ..color = const Color.fromRGBO(20, 134, 237, 1)
+      ..color = AppColors.primary
       ..strokeWidth = 4.w
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round;

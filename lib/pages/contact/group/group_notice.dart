@@ -7,6 +7,7 @@ import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/group.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 群公告
 class GroupNoticePage extends StatefulWidget {
@@ -79,34 +80,49 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
             ],
           )
         : Center(
-            child: Text('群公告', style: TextStyle(fontSize: 20.sp)),
+            child: Text(
+              '群公告',
+              style: TextStyle(
+                fontSize: 20.sp,
+                fontWeight: FontWeight.w600,
+                color: AppPalette.of(context).textPrimary,
+              ),
+            ),
           );
   }
 
   // 构建群公告输入框
   Widget _buildInput() {
+    final palette = AppPalette.of(context);
+    final border = OutlineInputBorder(
+      borderRadius: .circular(AppRadius.lg.r),
+      borderSide: BorderSide(color: palette.divider, width: 1.w),
+    );
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 20.w),
+      padding: EdgeInsetsGeometry.symmetric(horizontal: 16.w),
       child: TextField(
         controller: _groupNoticeController,
         textInputAction: .done,
         maxLength: 500,
         maxLines: 5,
+        style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+        buildCounter:
+            (
+              context, {
+              required currentLength,
+              required isFocused,
+              required maxLength,
+            }) => const SizedBox.shrink(),
         decoration: InputDecoration(
+          filled: true,
+          fillColor: palette.inputBg,
           hintText: '请输入群公告',
-          hintStyle: TextStyle(color: Color.fromRGBO(174, 174, 174, 1)),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: .circular(8.r),
-            borderSide: BorderSide(color: Colors.black, width: 1.w),
+          hintStyle: TextStyle(color: palette.textHint, fontSize: 15.sp),
+          enabledBorder: border,
+          focusedBorder: border.copyWith(
+            borderSide: BorderSide(color: AppColors.primary, width: 1.w),
           ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: .circular(8.r),
-            borderSide: BorderSide(color: Colors.black, width: 1.w),
-          ),
-          border: OutlineInputBorder(
-            borderRadius: .circular(8.r),
-            borderSide: BorderSide(color: Colors.black, width: 1.w),
-          ),
+          border: border,
         ),
       ),
     );
@@ -114,82 +130,68 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
 
   // 构建查看群公告区域
   Widget _buildGroupNoticeView() {
+    final palette = AppPalette.of(context);
+    final hasNotice = _group != null && _group!.groupNotice.isNotEmpty;
     return Container(
       width: double.infinity,
-      margin: EdgeInsets.symmetric(horizontal: 20.w),
-      padding: EdgeInsets.all(10.w),
+      margin: EdgeInsets.symmetric(horizontal: 16.w),
+      padding: EdgeInsets.all(14.w),
       decoration: BoxDecoration(
-        border: .all(color: Colors.black, width: 1.w),
-        borderRadius: .circular(8.r),
+        color: palette.surface,
+        border: .all(color: palette.divider, width: 0.5),
+        borderRadius: .circular(AppRadius.lg.r),
       ),
       child: Text(
-        _group != null && _group!.groupNotice.isNotEmpty
-            ? _group!.groupNotice
-            : '暂无群公告',
+        hasNotice ? _group!.groupNotice : '暂无群公告',
+        style: TextStyle(
+          fontSize: 15.sp,
+          height: 1.45,
+          color: hasNotice ? palette.textPrimary : palette.textHint,
+        ),
       ),
     );
   }
 
   // 完成按钮
   Widget _buildFinishBtn() {
-    return GestureDetector(
-      onTap: _updateGroupNotice,
-      child: Container(
-        width: 100.w,
-        decoration: BoxDecoration(
-          color: const Color.fromRGBO(20, 134, 237, 1),
-          borderRadius: BorderRadius.circular(8.r),
-        ),
-        padding: EdgeInsets.symmetric(vertical: 12.w),
-        alignment: Alignment.center,
-        child: Text(
-          '完成',
-          style: TextStyle(fontSize: 16.sp, color: Colors.white),
-        ),
-      ),
+    return PrimaryButton(
+      text: '完成',
+      width: 120.w,
+      height: 44,
+      onPressed: _updateGroupNotice,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white, // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.white, // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: '',
-              showLeftBackIcon: true,
-              showBorder: false,
-              backgroundColor: Colors.white,
-              showRightIcon: false,
-            ),
-            SizedBox(height: 40.w),
-            _buildNotice(),
-            SizedBox(height: 20.w),
-            isGroupOwner ? _buildInput() : _buildGroupNoticeView(),
-            Expanded(child: SizedBox()),
-            if (isGroupOwner)
-              Column(
-                children: [
-                  SizedBox(height: 20.w),
-                  _buildFinishBtn(),
-                  SizedBox(height: 20.w),
-                ],
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              PageHeader(
+                title: '',
+                showLeftBackIcon: true,
+                showRightIcon: false,
               ),
-          ],
+              SizedBox(height: 24.h),
+              _buildNotice(),
+              SizedBox(height: 16.h),
+              isGroupOwner ? _buildInput() : _buildGroupNoticeView(),
+              Expanded(child: SizedBox()),
+              if (isGroupOwner)
+                Column(
+                  children: [
+                    SizedBox(height: 16.h),
+                    _buildFinishBtn(),
+                    SizedBox(height: 16.h),
+                  ],
+                ),
+            ],
+          ),
         ),
       ),
     );

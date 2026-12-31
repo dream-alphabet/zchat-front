@@ -11,6 +11,7 @@ import 'package:zchat/model/enums/chat.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/highlight_text.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 查找聊天记录页面
 class ChatHistoryPage extends StatefulWidget {
@@ -188,12 +189,12 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
         );
       },
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 10.w),
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 12.h),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppPalette.of(context).surface,
           border: Border(
             bottom: BorderSide(
-              color: Color.fromRGBO(237, 237, 237, 1),
+              color: AppPalette.of(context).divider,
               width: 0.5,
             ),
           ),
@@ -201,18 +202,23 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
         child: Row(
           spacing: 10.w,
           children: [
-            if (isFile) Icon(MyIcon.fileMsg, size: 40.w, color: Colors.grey),
+            if (isFile)
+              Icon(
+                MyIcon.fileMsg,
+                size: 36.w,
+                color: AppPalette.of(context).textHint,
+              ),
             Expanded(
               child: Column(
                 crossAxisAlignment: .start,
-                spacing: 4.w,
+                spacing: 4.h,
                 children: [
                   // 发送者昵称
                   Text(
                     msg.sendUserNickname ?? '',
                     style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Color.fromRGBO(174, 174, 174, 1),
+                      fontSize: 12.sp,
+                      color: AppPalette.of(context).textHint,
                     ),
                   ),
                   // 内容/文件名（关键字高亮，最多两行）
@@ -222,14 +228,15 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     normalStyle: TextStyle(
-                      fontSize: 16.sp,
-                      color: Colors.black,
-                      height: 1.2,
+                      fontSize: 15.sp,
+                      color: AppPalette.of(context).textPrimary,
+                      height: 1.35,
                     ),
                     highlightStyle: TextStyle(
-                      fontSize: 16.sp,
-                      color: const Color.fromRGBO(20, 134, 237, 1),
-                      height: 1.2,
+                      fontSize: 15.sp,
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                      height: 1.35,
                     ),
                   ),
                 ],
@@ -239,7 +246,7 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
               formatTimestamp(msg.sendTime),
               style: TextStyle(
                 fontSize: 12.sp,
-                color: Color.fromRGBO(174, 174, 174, 1),
+                color: AppPalette.of(context).textHint,
               ),
             ),
           ],
@@ -255,7 +262,10 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
       return Center(
         child: Text(
           '无相关聊天记录',
-          style: TextStyle(fontSize: 14.sp, color: Colors.grey),
+          style: TextStyle(
+            fontSize: 14.sp,
+            color: AppPalette.of(context).textSecondary,
+          ),
         ),
       );
     }
@@ -268,22 +278,19 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
       itemBuilder: (ctx, index) {
         if (index == _msgList.length) {
           return Container(
-            padding: EdgeInsets.symmetric(vertical: 20.w),
+            padding: EdgeInsets.symmetric(vertical: 20.h),
             alignment: .center,
             child: _hasMore
-                ? SizedBox(
-                    width: 18.w,
-                    height: 18.w,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Color.fromRGBO(167, 167, 167, 1),
-                    ),
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : Text(
                     '没有更多了',
                     style: TextStyle(
                       fontSize: 12.sp,
-                      color: Color.fromRGBO(167, 167, 167, 1),
+                      color: AppPalette.of(context).textHint,
                     ),
                   ),
           );
@@ -295,53 +302,65 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
 
   // 构建搜索栏
   Widget _buildSearchBar() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 10.w, vertical: 8.w),
+      padding: EdgeInsets.fromLTRB(8.w, 6.h, 12.w, 8.h),
       decoration: BoxDecoration(
-        color: const Color.fromRGBO(247, 247, 247, 1),
+        color: palette.chrome,
         border: Border(
-          bottom: BorderSide(
-            color: Color.fromRGBO(232, 232, 232, 1),
-            width: 1.w,
-          ),
+          bottom: BorderSide(color: palette.divider, width: 1.w),
         ),
       ),
       child: Row(
-        spacing: 10.w,
+        spacing: 8.w,
         children: [
-          GestureDetector(
-            onTap: () => Navigator.pop(context),
-            child: Icon(Icons.arrow_back_ios, size: 20.sp),
+          Semantics(
+            button: true,
+            label: '返回',
+            child: InkResponse(
+              onTap: () => Navigator.pop(context),
+              radius: 22.w,
+              child: SizedBox(
+                width: 44.w,
+                height: 44.w,
+                child: Center(
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 20.sp,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+            ),
           ),
           Expanded(
             child: Container(
-              height: 34.w,
-              padding: EdgeInsets.symmetric(horizontal: 10.w),
+              height: 40.h,
+              padding: EdgeInsets.symmetric(horizontal: 12.w),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(6.r),
+                color: palette.inputBg,
+                borderRadius: BorderRadius.circular(20.r),
               ),
               child: Row(
-                spacing: 5.w,
+                spacing: 6.w,
                 children: [
-                  Icon(
-                    MyIcon.search,
-                    size: 18.w,
-                    color: Color.fromRGBO(174, 174, 174, 1),
-                  ),
+                  Icon(MyIcon.search, size: 18.w, color: palette.textHint),
                   Expanded(
                     child: TextField(
                       controller: _searchController,
                       autofocus: true,
                       textInputAction: .search,
                       onSubmitted: (_) => _search(),
-                      style: TextStyle(fontSize: 14.sp),
+                      style: TextStyle(
+                        fontSize: 14.sp,
+                        color: palette.textPrimary,
+                      ),
                       decoration: InputDecoration(
                         hintText: '搜索聊天记录',
                         hintStyle: TextStyle(
                           fontSize: 14.sp,
-                          color: Color.fromRGBO(174, 174, 174, 1),
+                          color: palette.textHint,
                         ),
                         border: InputBorder.none,
                         isDense: true,
@@ -352,14 +371,16 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
               ),
             ),
           ),
-          GestureDetector(
-            onTap: _search,
+          TextButton(
+            onPressed: _search,
+            style: TextButton.styleFrom(
+              minimumSize: Size(44.w, 44.h),
+              padding: EdgeInsets.symmetric(horizontal: 6.w),
+              foregroundColor: AppColors.primary,
+            ),
             child: Text(
               '搜索',
-              style: TextStyle(
-                fontSize: 16.sp,
-                color: Color.fromRGBO(20, 134, 237, 1),
-              ),
+              style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -369,26 +390,18 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(247, 247, 247, 1),
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(247, 247, 247, 1),
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          children: [
-            _buildSearchBar(),
-            Expanded(child: _buildResultList()),
-          ],
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              _buildSearchBar(),
+              Expanded(child: _buildResultList()),
+            ],
+          ),
         ),
       ),
     );

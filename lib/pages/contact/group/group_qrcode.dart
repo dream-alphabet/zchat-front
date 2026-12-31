@@ -13,6 +13,7 @@ import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/dialog.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/widgets/qrcode.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 群二维码
 class GroupQrcodePage extends StatefulWidget {
@@ -58,7 +59,7 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
           _qrcodeKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       // 没有获取到二维码widget
       if (boundry == null) {
-        showPromptDialog(context, '保存失败');
+        if (mounted) showPromptDialog(context, '保存失败');
         return;
       }
       // 转换成图片
@@ -66,7 +67,7 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
       final byteData = await image.toByteData(format: .png);
       if (!mounted) return;
       if (byteData == null) {
-        showPromptDialog(context, '保存失败');
+        if (mounted) showPromptDialog(context, '保存失败');
         return;
       }
       // 保存图片
@@ -88,6 +89,7 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
       key: _qrcodeKey,
       child: Container(
         color: Colors.white,
+        padding: EdgeInsets.all(12.w),
         child: Qrcode(data: jsonEncode(data.toJson()), size: 250),
       ),
     );
@@ -99,8 +101,15 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
       children: [
         ContactAvatar(contactId: _group?.groupId ?? '', shape: .rectangle),
         SizedBox(height: 10.w),
-        Text('群聊：${_group?.groupName}', style: TextStyle(fontSize: 18.sp)),
-        SizedBox(height: 20.w),
+        Text(
+          '群聊：${_group?.groupName}',
+          style: TextStyle(
+            fontSize: 18.sp,
+            fontWeight: FontWeight.w600,
+            color: AppPalette.of(context).textPrimary,
+          ),
+        ),
+        SizedBox(height: 20.h),
         _buildQrCode(),
       ],
     );
@@ -108,46 +117,48 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white, // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.white, // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: Column(
-          mainAxisAlignment: .spaceBetween,
-          children: [
-            PageHeader(
-              title: '',
-              showLeftBackIcon: true,
-              showBorder: false,
-              backgroundColor: Colors.white,
-              showRightIcon: false,
-            ),
-            _buildMain(),
-            Padding(
-              padding: EdgeInsetsGeometry.only(bottom: 20.w),
-              child: GestureDetector(
-                onTap: _saveToGallery,
-                child: Text(
-                  '保存图片',
-                  style: TextStyle(
-                    fontSize: 16.sp,
-                    color: Color.fromRGBO(83, 106, 149, 1),
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            mainAxisAlignment: .spaceBetween,
+            children: [
+              PageHeader(
+                title: '',
+                showLeftBackIcon: true,
+                showRightIcon: false,
+              ),
+              _buildMain(),
+              Padding(
+                padding: EdgeInsetsGeometry.only(bottom: 20.h),
+                child: Semantics(
+                  button: true,
+                  label: '保存图片',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(AppRadius.md.r),
+                    onTap: _saveToGallery,
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 20.w,
+                        vertical: 10.h,
+                      ),
+                      child: Text(
+                        '保存图片',
+                        style: TextStyle(
+                          fontSize: 15.sp,
+                          fontWeight: FontWeight.w500,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

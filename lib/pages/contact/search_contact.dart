@@ -6,6 +6,7 @@ import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/icon.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/widgets/ink_click.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 搜索好友(用户/群聊)
 class SearchContactPage extends StatefulWidget {
@@ -45,40 +46,44 @@ class _SearchContactPageState extends State<SearchContactPage> {
   }
 
   // 搜索框
-  Widget _buildSearch() {
+  Widget _buildSearch(AppPalette palette) {
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 16.w),
+      padding: EdgeInsetsGeometry.symmetric(horizontal: 12.w),
       child: Row(
-        spacing: 14.w,
+        spacing: 8.w,
         children: [
           Expanded(
-            child: TextField(
-              onChanged: (value) {
-                setState(() {
-                  _searchText = value;
-                });
-              },
-              onSubmitted: (value) {
-                _search();
-              },
-              autofocus: true,
-              controller: _searchController,
-              textInputAction: TextInputAction.search,
-              style: TextStyle(color: Colors.black, fontSize: 16.sp),
-              decoration: InputDecoration(
-                prefixIcon: Padding(
-                  padding: EdgeInsets.only(left: 8.w, right: 5.w),
-                  child: Icon(
+            child: Container(
+              height: 40.h,
+              decoration: BoxDecoration(
+                color: palette.inputBg,
+                borderRadius: BorderRadius.circular(20.r),
+              ),
+              child: TextField(
+                onChanged: (value) {
+                  setState(() {
+                    _searchText = value;
+                  });
+                },
+                onSubmitted: (value) {
+                  _search();
+                },
+                autofocus: true,
+                controller: _searchController,
+                textInputAction: TextInputAction.search,
+                style: TextStyle(color: palette.textPrimary, fontSize: 14.sp),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  filled: false,
+                  prefixIcon: Icon(
                     Icons.search_outlined,
-                    size: 22.w,
-                    color: const Color.fromRGBO(131, 131, 136, 1),
+                    size: 20.w,
+                    color: palette.textHint,
                   ),
-                ),
-                prefixIconConstraints: BoxConstraints(),
-                suffixIcon: _searchText.isNotEmpty
-                    ? Padding(
-                        padding: EdgeInsetsGeometry.only(right: 8.w),
-                        child: GestureDetector(
+                  prefixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
+                  suffixIcon: _searchText.isNotEmpty
+                      ? InkWell(
                           onTap: () {
                             setState(() {
                               _searchText = '';
@@ -86,51 +91,41 @@ class _SearchContactPageState extends State<SearchContactPage> {
                               _searchController.clear();
                             });
                           },
-                          child: Container(
-                            width: 22.w,
-                            height: 22.w,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: const Color.fromRGBO(178, 178, 178, 1),
-                            ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              Icons.close,
-                              color: Colors.white,
-                              size: 15.w,
-                            ),
+                          child: Icon(
+                            Icons.cancel,
+                            size: 18.w,
+                            color: palette.textHint,
                           ),
-                        ),
-                      )
-                    : const SizedBox.shrink(),
-                suffixIconConstraints: BoxConstraints(),
-                contentPadding: EdgeInsets.symmetric(vertical: 6.w),
-                isDense: true,
-                filled: true,
-                fillColor: Colors.white,
-                hintText: '搜索 邮箱/用户id/群id',
-                hintStyle: TextStyle(
-                  color: const Color.fromRGBO(178, 178, 178, 1),
-                  fontSize: 16.sp,
-                ),
-                border: OutlineInputBorder(
-                  borderSide: BorderSide.none,
-                  borderRadius: BorderRadius.circular(8.r),
+                        )
+                      : null,
+                  suffixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 10.h),
+                  hintText: '搜索 邮箱 / 用户名 / 群号',
+                  hintStyle: TextStyle(
+                    color: palette.textHint,
+                    fontSize: 14.sp,
+                  ),
                 ),
               ),
             ),
           ),
-          GestureDetector(
-            onTap: () {
-              // 隐藏软键盘
-              FocusScope.of(context).unfocus();
-              Navigator.pop(context);
-            },
-            child: Text(
-              '取消',
-              style: TextStyle(
-                fontSize: 16.sp,
-                color: const Color.fromRGBO(20, 134, 237, 1),
+          Semantics(
+            button: true,
+            label: '取消',
+            child: TextButton(
+              onPressed: () {
+                // 隐藏软键盘
+                FocusScope.of(context).unfocus();
+                Navigator.pop(context);
+              },
+              style: TextButton.styleFrom(
+                minimumSize: Size(44.w, 44.h),
+                padding: EdgeInsets.symmetric(horizontal: 6.w),
+                foregroundColor: AppColors.primary,
+              ),
+              child: Text(
+                '取消',
+                style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w500),
               ),
             ),
           ),
@@ -141,33 +136,37 @@ class _SearchContactPageState extends State<SearchContactPage> {
 
   // 搜索内容
   Widget _buildSearchContent() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 16.w, vertical: 8.w),
+      padding: EdgeInsetsGeometry.symmetric(horizontal: 16.w, vertical: 12.h),
       child: Row(
-        spacing: 10.w,
+        spacing: 12.w,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
             width: 40.w,
             height: 40.w,
             decoration: BoxDecoration(
-              color: const Color.fromRGBO(20, 134, 237, 1),
-              borderRadius: BorderRadius.circular(4.r),
+              color: palette.iconBg,
+              borderRadius: BorderRadius.circular(AppRadius.md.w),
             ),
-            child: Icon(MyIcon.newFriend, size: 20.w, color: Colors.white),
+            child: Icon(MyIcon.newFriend, size: 22.w, color: AppColors.primary),
           ),
           Expanded(
             child: Text.rich(
               TextSpan(
                 children: [
-                  TextSpan(text: '搜索:'),
+                  TextSpan(text: '搜索：', style: TextStyle(color: palette.textSecondary)),
                   TextSpan(
                     text: _searchText,
-                    style: TextStyle(color: const Color.fromRGBO(20, 134, 237, 1)),
+                    style: TextStyle(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ],
-                style: TextStyle(color: Colors.black, fontSize: 16.sp),
+                style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
               ),
               maxLines: 1,
               overflow: .ellipsis,
@@ -180,44 +179,40 @@ class _SearchContactPageState extends State<SearchContactPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(237, 237, 237, 1), // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-      body: Column(
-        spacing: 10.w,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(height: 8.w),
-          _buildSearch(),
-          if (_searchText.isNotEmpty)
-            InkClick(
-              onTap: _search,
-              backgroundColor: Colors.white,
-              child: _buildSearchContent(),
-            ),
-          Expanded(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                // 隐藏软键盘
-                FocusScope.of(context).unfocus();
-                Navigator.pop(context);
-              },
-              child: SizedBox(width: double.infinity, height: double.infinity),
-            ),
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            spacing: 8.h,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(height: 4.h),
+              _buildSearch(palette),
+              if (_searchText.isNotEmpty)
+                InkClick(
+                  onTap: _search,
+                  backgroundColor: palette.surface,
+                  child: _buildSearchContent(),
+                ),
+              Expanded(
+                // 点空白只收起键盘，不退出搜索页；退出用右侧"取消"按钮
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    FocusScope.of(context).unfocus();
+                  },
+                  child: const SizedBox(
+                    width: double.infinity,
+                    height: double.infinity,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

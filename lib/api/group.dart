@@ -1,11 +1,15 @@
+import 'package:dio/dio.dart';
 import 'package:zchat/api/request.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/group.dart';
 
-// 创建群聊
+// 创建群聊：无封面走 30 秒超时，带封面图才用 5 分钟上传超时
 Future<void> createGroupApi(CreateGroupReq data) async {
-  await request.post(Api.createGroup, data: data.toJson(), isFormData: true);
+  final timeout = data.cover == null
+      ? const Duration(seconds: 30)
+      : const Duration(minutes: 5);
+  await request.upload(Api.createGroup, FormData.fromMap(data.toJson()), timeout: timeout);
 }
 
 // 获取群聊设置信息

@@ -14,6 +14,7 @@ import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/dialog.dart';
 import 'package:zchat/widgets/ink_click.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 联系人信息(用户/群聊)
 class ContactInfoPage extends StatefulWidget {
@@ -79,9 +80,10 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   // 构建顶部操作区域
   Widget _buildTop() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      color: Colors.white,
+      color: palette.surface,
       padding: EdgeInsetsDirectional.symmetric(
         horizontal: 15.w,
         vertical: 20.w,
@@ -89,27 +91,53 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.pop(context);
-            },
-            child: Icon(Icons.arrow_back_ios, size: 20.w, color: Colors.black),
+          Semantics(
+            button: true,
+            label: '返回',
+            child: InkResponse(
+              onTap: () {
+                Navigator.pop(context);
+              },
+              radius: 22.w,
+              child: SizedBox(
+                width: 44.w,
+                height: 44.w,
+                child: Center(
+                  child: Icon(
+                    Icons.arrow_back_ios_new_rounded,
+                    size: 20.sp,
+                    color: palette.textPrimary,
+                  ),
+                ),
+              ),
+            ),
           ),
           // 跳转到聊天信息页面(只有好友有)
           if (_contactInfo?.contactType == UserContactTypeEnum.user &&
               _contactInfo?.contactStatus == UserContactStatusEnum.friend)
-            GestureDetector(
-              onTap: () {
-                Navigator.pushNamed(
-                  context,
-                  RoutePath.chatInfo,
-                  arguments: {'contactId': _contactId},
-                );
-              },
-              child: Icon(
-                Icons.more_horiz_rounded,
-                size: 25.w,
-                color: Colors.black,
+            Semantics(
+              button: true,
+              label: '更多操作',
+              child: InkResponse(
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    RoutePath.chatInfo,
+                    arguments: {'contactId': _contactId},
+                  );
+                },
+                radius: 22.w,
+                child: SizedBox(
+                  width: 44.w,
+                  height: 44.w,
+                  child: Center(
+                    child: Icon(
+                      Icons.more_horiz_rounded,
+                      size: 24.w,
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                ),
               ),
             ),
         ],
@@ -119,19 +147,25 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   // 构建中间信息
   Widget _buildCenter() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsetsDirectional.only(start: 15.w, bottom: 20.w),
-      color: Colors.white,
+      padding: EdgeInsets.fromLTRB(16.w, 4.h, 16.w, 20.h),
+      color: palette.surface,
       child: Row(
-        spacing: 20.w,
+        spacing: 14.w,
         children: [
-          ContactAvatar(contactId: _contactId, size: 50),
+          ContactAvatar(contactId: _contactId, size: 64),
           Expanded(
             child: Text(
               _contactInfo?.contactName ?? '',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 20.sp,
+                fontWeight: FontWeight.w700,
+                color: palette.textPrimary,
+              ),
             ),
           ),
         ],
@@ -163,24 +197,28 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   // 好友信息行(标题+值)
   Widget _buildInfoRow(String title, String value, {GestureTapCallback? onTap}) {
+    final palette = AppPalette.of(context);
     return InkClick(
       onTap: onTap,
-      backgroundColor: Colors.white,
+      backgroundColor: palette.surface,
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 12.w),
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
         decoration: BoxDecoration(
           border: Border(
             bottom: BorderSide(
-              color: const Color.fromRGBO(237, 237, 237, 1),
-              width: 1.w,
+              color: palette.divider,
+              width: 0.5,
             ),
           ),
         ),
         child: Row(
           children: [
-            Text(title, style: TextStyle(fontSize: 16.sp)),
-            SizedBox(width: 15.w),
+            Text(
+              title,
+              style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+            ),
+            SizedBox(width: 12.w),
             Expanded(
               child: Text(
                 value,
@@ -189,7 +227,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                   fontSize: 14.sp,
-                  color: const Color.fromRGBO(174, 174, 174, 1),
+                  color: palette.textHint,
                 ),
               ),
             ),
@@ -201,9 +239,10 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   // 好友信息卡(性别/个性签名, 仅好友显示)
   Widget _buildUserInfoCard() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      color: Colors.white,
+      color: palette.surface,
       child: Column(
         children: [
           _buildInfoRow('性别', _genderText),
@@ -225,18 +264,29 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   // 底部操作按钮
   Widget _buildBottomBtn(String name, GestureTapCallback onTap) {
-    return InkClick(
-      onTap: onTap,
-      backgroundColor: Colors.white,
-      child: Container(
-        width: double.infinity,
-        padding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 12.w),
-        alignment: Alignment.center,
-        child: Text(
-          name,
-          style: TextStyle(
-            fontSize: 18.sp,
-            color: const Color.fromRGBO(20, 134, 237, 1),
+    final palette = AppPalette.of(context);
+    return Semantics(
+      button: true,
+      label: name,
+      child: InkClick(
+        onTap: onTap,
+        backgroundColor: palette.surface,
+        child: Container(
+          width: double.infinity,
+          height: 52.h,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: palette.divider, width: 0.5),
+            ),
+          ),
+          child: Text(
+            name,
+            style: TextStyle(
+              fontSize: 16.sp,
+              fontWeight: FontWeight.w500,
+              color: AppColors.primary,
+            ),
           ),
         ),
       ),
@@ -271,20 +321,30 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
           },
         );
       },
-      backgroundColor: Colors.white,
+      backgroundColor: AppPalette.of(context).surface,
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 12.w),
+        padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
         child: Row(
           spacing: 10.w,
           children: [
-            Icon(Icons.photo_library_outlined, size: 22.w, color: Colors.black),
-            Text('朋友圈', style: TextStyle(fontSize: 16.sp)),
+            Icon(
+              Icons.photo_library_outlined,
+              size: 22.w,
+              color: AppPalette.of(context).textPrimary,
+            ),
+            Text(
+              '朋友圈',
+              style: TextStyle(
+                fontSize: 15.sp,
+                color: AppPalette.of(context).textPrimary,
+              ),
+            ),
             const Spacer(),
             Icon(
               Icons.chevron_right,
               size: 20.w,
-              color: Color.fromRGBO(199, 199, 204, 1),
+              color: AppPalette.of(context).arrowRight,
             ),
           ],
         ),
@@ -294,16 +354,17 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   // 底部提示
   Widget _buildWarn(String info) {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.symmetric(horizontal: 15.w, vertical: 12.w),
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
       alignment: Alignment.center,
-      color: Colors.white,
+      color: palette.surface,
       child: Text(
         info,
         style: TextStyle(
-          fontSize: 18.sp,
-          color: const Color.fromRGBO(97, 97, 97, 1),
+          fontSize: 15.sp,
+          color: palette.textSecondary,
         ),
       ),
     );
@@ -365,35 +426,32 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white,
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.transparent, // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay.copyWith(
+          systemNavigationBarColor: Colors.transparent,
         ),
-      ),
-      backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildTop(),
-            _buildCenter(),
-            if (_contactInfo?.contactType == UserContactTypeEnum.user &&
-                _contactInfo?.contactStatus == UserContactStatusEnum.friend)
-              _buildUserInfoCard(),
-            if (_showMomentsEntry()) _buildMomentsEntry(),
-            SizedBox(height: 20.w),
-            _contactId != _userController.userInfo.value?.userId
-                ? _buildBottom()
-                : _buildWarn('不能和自己添加好友'),
-          ],
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildTop(),
+                _buildCenter(),
+                SizedBox(height: 8.h),
+                if (_contactInfo?.contactType == UserContactTypeEnum.user &&
+                    _contactInfo?.contactStatus == UserContactStatusEnum.friend)
+                  _buildUserInfoCard(),
+                if (_showMomentsEntry()) _buildMomentsEntry(),
+                SizedBox(height: 12.h),
+                _contactId != _userController.userInfo.value?.userId
+                    ? _buildBottom()
+                    : _buildWarn('不能和自己添加好友'),
+              ],
+            ),
+          ),
         ),
       ),
     );

@@ -10,8 +10,10 @@ import 'package:zchat/stores/token.dart';
 // 请求工具类
 class DioRequest {
   final _dio = Dio();
-  // 并发请求同时 401 时只跳转一次登录页
-  bool _handlingUnauthorized = false;
+  @visibleForTesting
+  Dio get dio => _dio;
+  // 并发请求同时 401 时只跳转一次登录页；绑定触发它的失败 token，重新登录后的新 401 不受旧标记影响
+  String? _handlingUnauthorizedToken;
 
   DioRequest() {
     // 设置基础地址和超时时间
@@ -57,11 +59,22 @@ class DioRequest {
                     ?? error.requestOptions.headers['token'];
             final currentToken = tokenManager.getToken();
             // 旧请求晚到的 401 不能清掉用户刚重新登录的新 token
-            if ((failedToken ?? '') == currentToken) {
-              // 清理本地 token、内存 store 与旧 WebSocket，避免重新登录后带出旧账号数据
-              await clearLocalSession();
-              if (!_handlingUnauthorized) {
-                _handlingUnauthorized = true;
+            if ((failedToken ?? '') != '' && failedToken == currentToken) {
+              // 清理本地 token、内存 store 与旧 WebSocket，避免重新登录后带出旧账号数据。
+              // clearLocalSession 内部会 await，并发 401 可能在它之后用户已重新登录：
+              // 只清仍属于这次失败 token 的会话，清完若 token 已变则放弃跳转
+              await clearLocalSessionIfMatches(failedToken);
+              // 清理成功后 token 为空；只有期间用户已换用新的非空 token 才放弃跳转
+              if (!shouldRedirectToLogin(failedToken, tokenManager.getToken())) {
+                return handler.reject(
+                  DioException(
+                    requestOptions: error.requestOptions,
+                    message: '未登录',
+                  ),
+                );
+              }
+              if (_handlingUnauthorizedToken != failedToken) {
+                _handlingUnauthorizedToken = failedToken;
                 final ctx = globalNavigatorKey.currentContext;
                 if (ctx != null) {
                   // 关闭所有页面并跳转到登录页面
@@ -73,7 +86,9 @@ class DioRequest {
                 }
                 // 给后续重新登录留出窗口，避免旧并发请求继续重复跳转
                 Future.delayed(const Duration(seconds: 2), () {
-                  _handlingUnauthorized = false;
+                  if (_handlingUnauthorizedToken == failedToken) {
+                    _handlingUnauthorizedToken = null;
+                  }
                 });
               }
             } else {
@@ -92,9 +107,7 @@ class DioRequest {
           if (data is Map && data['msg'] is String && (data['msg'] as String).isNotEmpty) {
             msg = data['msg'] as String;
           }
-          handler.reject(
-            DioException(requestOptions: error.requestOptions, message: msg),
-          );
+          handler.reject(withReadableMessage(error, msg));
         },
       ),
     );
@@ -106,25 +119,20 @@ class DioRequest {
   }
 
   // post请求
-  Future<dynamic> post(
-    String url, {
-    Map<String, dynamic>? data,
-    bool isFormData = false,
-  }) {
-    return _handleResponse(
-      _dio.post(url, data: isFormData ? FormData.fromMap(data ?? {}) : data),
-    );
+  Future<dynamic> post(String url, {Map<String, dynamic>? data}) {
+    return _handleResponse(_dio.post(url, data: data));
   }
 
-  // 文件上传请求（大文件/多图上传需要更长超时）
-  Future<dynamic> upload(String url, FormData formData) {
+  // 文件上传请求（大文件/多图上传需要更长超时；纯文本消息可传更短超时）
+  Future<dynamic> upload(
+    String url,
+    FormData formData, {
+    Duration timeout = const Duration(minutes: 5),
+  }) {
     return _handleResponse(_dio.post(
       url,
       data: formData,
-      options: Options(
-        sendTimeout: const Duration(minutes: 5),
-        receiveTimeout: const Duration(minutes: 5),
-      ),
+      options: Options(sendTimeout: timeout, receiveTimeout: timeout),
     ));
   }
 
@@ -143,11 +151,63 @@ class DioRequest {
       );
     } on DioException catch (e) {
       print('请求错误: ${e.message}');
+      final message = friendlyError(e);
       if (e.requestOptions.extra['silentError'] != true) {
-        ToastUtils.showGlobalToast(msg: e.message ?? '请求失败');
+        ToastUtils.showGlobalToast(msg: message);
       }
-      rethrow;
+      // 把可读文案写回 DioException，页面 catch 后直接展示 e.message 也能拿到人话
+      throw withReadableMessage(e, message);
     }
+  }
+}
+
+/// 401 清理后是否仍需跳转登录页：期间已换成新的非空 token 时不跳转
+bool shouldRedirectToLogin(String? failedToken, String currentToken) {
+  return currentToken.isEmpty || currentToken == failedToken;
+}
+
+/// 只替换用户可读文案，保留原错误的类型/响应/底层错误，避免 friendlyError 丢失判断依据
+DioException withReadableMessage(DioException error, String message) {
+  return DioException(
+    requestOptions: error.requestOptions,
+    response: error.response,
+    type: error.type,
+    error: error.error,
+    message: message,
+  );
+}
+
+/// 统一把网络/服务端错误映射成用户能看懂的中文提示（见 DESIGN.md 的 Do's）
+String friendlyError(DioException e) {
+  switch (e.type) {
+    case DioExceptionType.connectionTimeout:
+    case DioExceptionType.sendTimeout:
+    case DioExceptionType.receiveTimeout:
+    case DioExceptionType.transformTimeout:
+      return '网络超时，请稍后重试';
+    case DioExceptionType.connectionError:
+      return '网络不可用，请检查网络后重试';
+    case DioExceptionType.badCertificate:
+      return '安全证书校验失败';
+    case DioExceptionType.badResponse:
+      final data = e.response?.data;
+      if (data is Map && data['msg'] is String && (data['msg'] as String).isNotEmpty) {
+        return data['msg'] as String;
+      }
+      final status = e.response?.statusCode ?? 0;
+      if (status >= 500) {
+        return '服务暂时不可用，请稍后重试';
+      }
+      if (status == 404) {
+        return '请求的内容不存在';
+      }
+      return '请求失败($status)';
+    case DioExceptionType.cancel:
+      return '请求已取消';
+    case DioExceptionType.unknown:
+      return e.message != null && e.message!.isNotEmpty && !e.message!.contains('SocketException')
+          ? e.message!
+          : '网络不可用，请检查网络后重试';
   }
 }
 

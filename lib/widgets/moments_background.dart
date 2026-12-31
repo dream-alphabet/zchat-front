@@ -80,7 +80,7 @@ class _MomentsBackgroundState extends State<MomentsBackground> {
               end: Alignment.bottomCenter,
               colors: [
                 Color.fromRGBO(87, 87, 87, 1),
-                Colors.black.withOpacity(0.8),
+                Colors.black.withValues(alpha: 0.8),
               ],
               stops: [0.9, 1.0],
             ),

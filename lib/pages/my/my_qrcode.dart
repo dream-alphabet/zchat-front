@@ -15,6 +15,7 @@ import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/dialog.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/widgets/qrcode.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 我的二维码
 class MyQrcodePage extends StatefulWidget {
@@ -44,7 +45,7 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
           _qrcodeKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
       // 没有获取到二维码widget
       if (boundry == null) {
-        showPromptDialog(context, '保存失败');
+        if (mounted) showPromptDialog(context, '保存失败');
         return;
       }
       // 转换成图片
@@ -52,7 +53,7 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
       final byteData = await image.toByteData(format: .png);
       if (!mounted) return;
       if (byteData == null) {
-        showPromptDialog(context, '保存失败');
+        if (mounted) showPromptDialog(context, '保存失败');
         return;
       }
       // 保存图片
@@ -76,6 +77,7 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
         key: _qrcodeKey,
         child: Container(
           color: Colors.white,
+          padding: EdgeInsets.all(12.w),
           child: Qrcode(data: jsonEncode(data.toJson())),
         ),
       ),
@@ -86,32 +88,35 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
   Widget _buildQrcodeBtns() {
     return Row(
       mainAxisAlignment: .center,
+      spacing: 16.w,
       children: [
-        Padding(
-          padding: EdgeInsetsGeometry.symmetric(horizontal: 10.w),
-          child: GestureDetector(
-            onTap: () {
+        Semantics(
+          button: true,
+          label: '扫一扫',
+          child: TextButton.icon(
+            onPressed: () {
               Navigator.pushNamed(context, RoutePath.scan);
             },
-            child: Text(
-              '扫一扫',
-              style: TextStyle(
-                fontSize: 16.sp,
-                color: const Color.fromRGBO(83, 106, 149, 1),
-              ),
+            icon: Icon(MyIcon.scan, size: 18.w),
+            label: const Text('扫一扫'),
+            style: TextButton.styleFrom(
+              minimumSize: Size(44.w, 44.h),
+              foregroundColor: AppColors.primary,
+              textStyle: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w500),
             ),
           ),
         ),
-        Padding(
-          padding: EdgeInsetsGeometry.symmetric(horizontal: 10.w),
-          child: GestureDetector(
-            onTap: _saveToGallery,
-            child: Text(
-              '保存到相册',
-              style: TextStyle(
-                fontSize: 16.sp,
-                color: const Color.fromRGBO(83, 106, 149, 1),
-              ),
+        Semantics(
+          button: true,
+          label: '保存到相册',
+          child: TextButton.icon(
+            onPressed: _saveToGallery,
+            icon: Icon(Icons.download_rounded, size: 18.w),
+            label: const Text('保存到相册'),
+            style: TextButton.styleFrom(
+              minimumSize: Size(44.w, 44.h),
+              foregroundColor: AppColors.primary,
+              textStyle: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w500),
             ),
           ),
         ),
@@ -127,8 +132,9 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
         width: double.infinity,
         padding: .all(15.w),
         decoration: BoxDecoration(
-          borderRadius: .circular(8.r),
-          color: Colors.white,
+          borderRadius: .circular(AppRadius.lg.r),
+          color: AppPalette.of(context).surface,
+          border: Border.all(color: AppPalette.of(context).divider, width: 0.5),
         ),
         child: Column(
           children: [
@@ -138,29 +144,41 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
               children: [
                 Icon(
                   MyIcon.myQrCode,
-                  color: const Color.fromRGBO(20, 134, 237, 1),
+                  color: AppColors.primary,
                   size: 18.sp,
                 ),
-                Text('添加我为朋友'),
+                Text(
+                  '添加我为朋友',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    color: AppPalette.of(context).textPrimary,
+                  ),
+                ),
                 Expanded(child: SizedBox()),
                 ContactAvatar(
                   contactId: _userController.userInfo.value?.userId ?? '',
                   shape: .rectangle,
                 ),
-                Text(_userController.userInfo.value?.nickname ?? ''),
+                Text(
+                  _userController.userInfo.value?.nickname ?? '',
+                  style: TextStyle(
+                    fontSize: 15.sp,
+                    color: AppPalette.of(context).textPrimary,
+                  ),
+                ),
               ],
             ),
             _buildQrCode(),
             Text(
               '扫二维码，添加我为朋友',
               style: TextStyle(
-                color: const Color.fromRGBO(177, 177, 177, 1),
-                fontSize: 14.sp,
+                color: AppPalette.of(context).textSecondary,
+                fontSize: 13.sp,
               ),
             ),
-            SizedBox(height: 40.w),
+            SizedBox(height: 32.h),
             _buildQrcodeBtns(),
-            SizedBox(height: 30.w),
+            SizedBox(height: 24.h),
           ],
         ),
       ),
@@ -169,36 +187,24 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(247, 247, 247, 1), // 顶部状态栏背景颜色
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(
-            247,
-            247,
-            247,
-            1,
-          ), // 底部导航栏背景颜色
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(247, 247, 247, 1),
-      body: SafeArea(
-        child: ListView(
-          children: [
-            PageHeader(
-              title: '我的二维码',
-              showLeftBackIcon: true,
-              showRightIcon: false,
-              showBorder: false,
-            ),
-            _buildMyQrCode(),
-          ],
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: ListView(
+            children: [
+              PageHeader(
+                title: '我的二维码',
+                showLeftBackIcon: true,
+                showRightIcon: false,
+                showBorder: true,
+              ),
+              SizedBox(height: 12.h),
+              _buildMyQrCode(),
+            ],
+          ),
         ),
       ),
     );

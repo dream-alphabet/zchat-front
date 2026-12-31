@@ -7,6 +7,7 @@ import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/widgets/wechat_switch.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 验证联系人申请
 class VerifyApplyPage extends StatefulWidget {
@@ -103,40 +104,45 @@ class _VerifyApplyPageState extends State<VerifyApplyPage> {
 
   // 备注输入框(仅好友申请)
   Widget _buildRemark() {
+    final palette = AppPalette.of(context);
     return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 30.w),
+      padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 8.h),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10.w,
+        spacing: 8.h,
         children: [
-          Padding(
-            padding: EdgeInsetsGeometry.only(left: 15.w),
-            child: Text(
-              '备注',
-              style: TextStyle(color: const Color.fromRGBO(108, 109, 109, 1)),
-            ),
+          Text(
+            '备注',
+            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
           ),
           TextField(
             controller: _handleRemarkController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: Colors.black, fontSize: 16.sp),
+            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
             maxLength: 20,
+            buildCounter:
+                (
+                  context, {
+                  required currentLength,
+                  required isFocused,
+                  required maxLength,
+                }) => const SizedBox.shrink(),
             decoration: InputDecoration(
               filled: true,
-              fillColor: const Color.fromRGBO(247, 247, 247, 1),
+              fillColor: palette.inputBg,
               hintText: '给朋友设置备注',
               hintStyle: TextStyle(
-                color: const Color.fromRGBO(178, 178, 178, 1),
-                fontSize: 16.sp,
+                color: palette.textHint,
+                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
-                horizontal: 15.w,
-                vertical: 12.w,
+                horizontal: 14.w,
+                vertical: 12.h,
               ),
               isDense: true,
               border: OutlineInputBorder(
                 borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(8.r),
+                borderRadius: BorderRadius.circular(AppRadius.lg.r),
               ),
             ),
           ),
@@ -147,18 +153,27 @@ class _VerifyApplyPageState extends State<VerifyApplyPage> {
 
   // 仅聊天开关(仅好友申请)
   Widget _buildPermission() {
+    final palette = AppPalette.of(context);
     return Container(
       width: double.infinity,
-      margin: EdgeInsetsGeometry.symmetric(horizontal: 15.w),
-      color: Colors.white,
+      margin: EdgeInsets.symmetric(horizontal: 16.w),
+      padding: EdgeInsets.fromLTRB(14.w, 4.h, 4.w, 12.h),
+      decoration: BoxDecoration(
+        color: palette.surface,
+        borderRadius: BorderRadius.circular(AppRadius.lg.r),
+        border: Border.all(color: palette.divider, width: 0.5),
+      ),
       child: Column(
         children: [
-          Padding(
-            padding: EdgeInsetsGeometry.symmetric(horizontal: 15.w),
+          SizedBox(
+            height: 44.h,
             child: Row(
               mainAxisAlignment: .spaceBetween,
               children: [
-                Text('仅聊天', style: TextStyle(fontSize: 16.sp)),
+                Text(
+                  '仅聊天',
+                  style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+                ),
                 WeChatSwitch(
                   value: _onlyChat,
                   onChanged: (value) {
@@ -168,14 +183,11 @@ class _VerifyApplyPageState extends State<VerifyApplyPage> {
               ],
             ),
           ),
-          Padding(
-            padding: EdgeInsetsGeometry.fromLTRB(15.w, 0, 15.w, 15.w),
-            child: Text(
-              '仅聊天时，对方只能查看你的聊天记录，不能查看你的朋友圈等',
-              style: TextStyle(
-                fontSize: 13.sp,
-                color: const Color.fromRGBO(174, 174, 174, 1),
-              ),
+          Text(
+            '仅聊天时，对方只能查看你的聊天记录，不能查看你的朋友圈等',
+            style: TextStyle(
+              fontSize: 12.sp,
+              color: palette.textSecondary,
             ),
           ),
         ],
@@ -185,38 +197,39 @@ class _VerifyApplyPageState extends State<VerifyApplyPage> {
 
   // 操作按钮
   Widget _buildBtn() {
+    final palette = AppPalette.of(context);
     return Column(
-      spacing: 10.w,
+      spacing: 10.h,
       children: [
-        GestureDetector(
-          onTap: agreeApply,
-          child: Container(
-            width: 100.w,
-            decoration: BoxDecoration(
-              color: const Color.fromRGBO(20, 134, 237, 1),
-              borderRadius: BorderRadius.circular(8.r),
-            ),
-            padding: EdgeInsets.symmetric(vertical: 12.w),
-            alignment: Alignment.center,
-            child: Text(
-              '同意',
-              style: TextStyle(fontSize: 16.sp, color: Colors.white),
-            ),
-          ),
+        PrimaryButton(
+          text: '同意',
+          width: 160.w,
+          height: 44,
+          onPressed: agreeApply,
         ),
-        GestureDetector(
-          onTap: rejectApply,
-          child: Container(
-            width: 100.w,
-            decoration: BoxDecoration(
-              color: const Color.fromRGBO(247, 247, 247, 1),
-              borderRadius: BorderRadius.circular(8.r),
-            ),
-            padding: EdgeInsets.symmetric(vertical: 12.w),
-            alignment: Alignment.center,
-            child: Text(
-              '拒绝',
-              style: TextStyle(fontSize: 16.sp, color: Colors.black),
+        Semantics(
+          button: true,
+          label: '拒绝',
+          child: Material(
+            color: palette.surface,
+            borderRadius: BorderRadius.circular(AppRadius.pill.w),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.pill.w),
+              onTap: rejectApply,
+              child: SizedBox(
+                width: 160.w,
+                height: 44.h,
+                child: Center(
+                  child: Text(
+                    '拒绝',
+                    style: TextStyle(
+                      fontSize: 15.sp,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -226,39 +239,31 @@ class _VerifyApplyPageState extends State<VerifyApplyPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white,
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.white, // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            spacing: 20.w,
-            children: [
-              PageHeader(
-                title: '验证好友申请',
-                showBorder: false,
-                showRightIcon: false,
-                showLeftBackIcon: true,
-                backgroundColor: Colors.white,
-              ),
-              if (_isUserApply) ...[
-                _buildRemark(),
-                _buildPermission(),
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              spacing: 12.h,
+              children: [
+                PageHeader(
+                  title: '验证好友申请',
+                  showBorder: true,
+                  showRightIcon: false,
+                  showLeftBackIcon: true,
+                ),
+                if (_isUserApply) ...[
+                  _buildRemark(),
+                  _buildPermission(),
+                ],
+                SizedBox(height: 16.h),
+                _buildBtn(),
+                SizedBox(height: 24.h),
               ],
-              SizedBox(height: 10.w),
-              _buildBtn(),
-            ],
+            ),
           ),
         ),
       ),

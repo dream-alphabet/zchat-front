@@ -8,6 +8,7 @@ import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 好友权限
 class FriendAuthorityPage extends StatefulWidget {
@@ -91,47 +92,53 @@ class _FriendAuthorityPageState extends State<FriendAuthorityPage> {
     bool showBorder,
   ) {
     final selected = _permission == permission;
-    return InkWell(
-      onTap: () => _updatePermission(permission),
-      child: Container(
-        width: double.infinity,
-        margin: EdgeInsets.symmetric(horizontal: 15.w),
-        padding: EdgeInsets.symmetric(horizontal: 5.w, vertical: 12.w),
-        decoration: BoxDecoration(
-          border: showBorder
-              ? Border(
-                  bottom: BorderSide(
-                    color: const Color.fromRGBO(237, 237, 237, 1),
-                    width: 1.w,
-                  ),
-                )
-              : null,
-        ),
-        child: Row(
-          mainAxisAlignment: .spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: .start,
-              spacing: 3.w,
-              children: [
-                Text(title, style: TextStyle(fontSize: 16.sp)),
-                Text(
-                  desc,
-                  style: TextStyle(
-                    fontSize: 12.sp,
-                    color: const Color.fromRGBO(174, 174, 174, 1),
-                  ),
+    final palette = AppPalette.of(context);
+    return Material(
+      color: palette.surface,
+      child: InkWell(
+        onTap: () => _updatePermission(permission),
+        child: Container(
+          width: double.infinity,
+          padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
+          decoration: BoxDecoration(
+            border: showBorder
+                ? Border(
+                    bottom: BorderSide(
+                      color: palette.divider,
+                      width: 0.5,
+                    ),
+                  )
+                : null,
+          ),
+          child: Row(
+            mainAxisAlignment: .spaceBetween,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: .start,
+                  spacing: 4.h,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+                    ),
+                    Text(
+                      desc,
+                      style: TextStyle(
+                        fontSize: 12.sp,
+                        color: palette.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            Icon(
-              selected ? Icons.check_circle : Icons.circle_outlined,
-              color: selected
-                  ? const Color.fromRGBO(20, 134, 237, 1)
-                  : const Color.fromRGBO(174, 174, 174, 1),
-              size: 20.w,
-            ),
-          ],
+              ),
+              Icon(
+                selected ? Icons.check_circle : Icons.circle_outlined,
+                color: selected ? AppColors.primary : palette.arrowRight,
+                size: 22.w,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -139,52 +146,43 @@ class _FriendAuthorityPageState extends State<FriendAuthorityPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: const Color.fromRGBO(237, 237, 237, 1),
-          systemNavigationBarIconBrightness: Brightness.dark,
-        ),
-      ),
-      backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: '朋友权限',
-              showLeftBackIcon: true,
-              backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
-              showRightIcon: false,
-              showBorder: false,
-            ),
-            Container(
-              width: double.infinity,
-              color: Colors.white,
-              padding: EdgeInsets.only(bottom: 5.w),
-              child: Column(
-                children: [
-                  _buildOptionRow(
-                    '允许看朋友圈',
-                    '对方可以查看你的朋友圈动态',
-                    ContactPermissionEnum.allowMoments,
-                    true,
-                  ),
-                  _buildOptionRow(
-                    '仅聊天',
-                    '对方只能查看你的聊天记录，不能查看你的朋友圈等',
-                    ContactPermissionEnum.onlyChat,
-                    false,
-                  ),
-                ],
+      backgroundColor: palette.sectionBg,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              PageHeader(
+                title: '朋友权限',
+                showLeftBackIcon: true,
+                showRightIcon: false,
+                showBorder: true,
               ),
-            ),
-          ],
+              Container(
+                width: double.infinity,
+                color: palette.surface,
+                padding: EdgeInsets.only(bottom: 4.h),
+                child: Column(
+                  children: [
+                    _buildOptionRow(
+                      '允许看朋友圈',
+                      '对方可以查看你的朋友圈动态',
+                      ContactPermissionEnum.allowMoments,
+                      true,
+                    ),
+                    _buildOptionRow(
+                      '仅聊天',
+                      '对方只能查看你的聊天记录，不能查看你的朋友圈等',
+                      ContactPermissionEnum.onlyChat,
+                      false,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

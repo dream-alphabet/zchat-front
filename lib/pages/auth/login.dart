@@ -7,6 +7,7 @@ import 'package:zchat/common/utils.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/model/user.dart';
 import 'package:zchat/stores/token.dart';
+import 'package:zchat/theme/app_theme.dart';
 import 'package:zchat/widgets/base64_image.dart';
 import 'package:zchat/widgets/page_header.dart';
 
@@ -29,11 +30,25 @@ class _LoginPageState extends State<LoginPage> {
   String _captcha = '';
   // 图形验证码key
   String _captchaKey = '';
+  // 行内错误提示（代替只弹 toast，避免用户反复提交）
+  String? _emailError;
+  String? _passwordError;
+  String? _captchaError;
+  // 是否正在登录，防重复点击
+  bool _submitting = false;
 
   @override
   void initState() {
     super.initState();
     _getCaptcha();
+  }
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    _captchaController.dispose();
+    super.dispose();
   }
 
   // 获取图形验证码（限流/网络失败时 request.dart 已弹提示，这里避免未捕获异常）
@@ -52,19 +67,23 @@ class _LoginPageState extends State<LoginPage> {
 
   // 登录
   Future<void> _login() async {
-    final email = _emailController.text;
+    if (_submitting) return;
+    final email = _emailController.text.trim();
     final password = _passwordController.text;
-    final userCaptcha = _captchaController.text;
-    // 数据校验
-    if (!isValidEmail(email)) {
-      return ToastUtils.showGlobalToast(msg: '邮箱格式不正确');
+    final userCaptcha = _captchaController.text.trim();
+    // 行内校验：一次把错误全部标出来，而不是只弹 toast
+    final emailError = !isValidEmail(email) ? '邮箱格式不正确' : null;
+    final passwordError = password.isEmpty ? '密码不能为空' : null;
+    final captchaError = userCaptcha.isEmpty ? '验证码不能为空' : null;
+    setState(() {
+      _emailError = emailError;
+      _passwordError = passwordError;
+      _captchaError = captchaError;
+    });
+    if (emailError != null || passwordError != null || captchaError != null) {
+      return;
     }
-    if (password.isEmpty) {
-      return ToastUtils.showGlobalToast(msg: '密码不能为空');
-    }
-    if (userCaptcha.isEmpty) {
-      return ToastUtils.showGlobalToast(msg: '验证码不能为空');
-    }
+    setState(() => _submitting = true);
     try {
       // 请求接口
       final res = await loginApi(
@@ -77,7 +96,8 @@ class _LoginPageState extends State<LoginPage> {
       );
       // 存储token
       await tokenManager.setToken(res.token);
-      ToastUtils.showGlobalToast(msg: '登录成功');
+      ToastUtils.showGlobalToast(msg: '登录成功', duration: const Duration(milliseconds: 1500));
+      if (!mounted) return;
       // 跳转到主页
       Navigator.pushNamedAndRemoveUntil(
         context,
@@ -86,161 +106,191 @@ class _LoginPageState extends State<LoginPage> {
       );
     } catch (e) {
       _getCaptcha();
+    } finally {
+      if (mounted) setState(() => _submitting = false);
     }
   }
 
-  // 构建登录按钮
-  Widget _buildLoginBtn() {
-    return GestureDetector(
-      onTap: _login,
-      child: Container(
-        width: double.infinity,
-        height: 48.w,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(24.w),
-          color: const Color.fromRGBO(0, 95, 255, 1),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          '登录',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 16.sp,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+  InputDecoration _inputDecoration(
+    BuildContext context,
+    String hint, {
+    String? label,
+    String? errorText,
+  }) {
+    final palette = AppPalette.of(context);
+    return InputDecoration(
+      filled: true,
+      fillColor: palette.inputBg,
+      labelText: label,
+      labelStyle: TextStyle(color: palette.textSecondary, fontSize: 15.sp),
+      floatingLabelStyle: TextStyle(color: AppColors.primary, fontSize: 13.sp),
+      hintText: hint,
+      hintStyle: TextStyle(color: palette.textHint, fontSize: 15.sp),
+      errorText: errorText,
+      errorStyle: TextStyle(color: AppColors.danger, fontSize: 12.sp),
+      border: OutlineInputBorder(
+        borderSide: BorderSide.none,
+        borderRadius: BorderRadius.circular(AppRadius.lg.r),
       ),
+      contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 14.h),
     );
   }
 
   // 构建图形验证码输入框
   Widget _buildCaptchaInput() {
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          flex: 1,
-          child: TextField(
-            controller: _captchaController,
-            decoration: InputDecoration(
-              filled: true,
-              fillColor: const Color.fromRGBO(242, 242, 242, 1),
-              hintText: '请输入验证码',
-              hintStyle: TextStyle(
-                color: const Color.fromRGBO(122, 122, 122, 1),
-                fontSize: 16.sp,
-              ),
-              border: OutlineInputBorder(
-                borderSide: BorderSide.none,
-                borderRadius: BorderRadius.circular(8.r),
+        Row(
+          children: [
+            Expanded(
+              flex: 1,
+              child: TextField(
+                controller: _captchaController,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _login(),
+                style: TextStyle(fontSize: 15.sp, color: AppPalette.of(context).textPrimary),
+                decoration: _inputDecoration(
+                  context,
+                  '请输入验证码',
+                  label: '验证码',
+                  errorText: _captchaError,
+                ),
               ),
             ),
-          ),
+            SizedBox(width: 10.w),
+            Semantics(
+              label: '验证码图片，点击刷新',
+              button: true,
+              child: InkWell(
+                onTap: _getCaptcha,
+                child: Base64Image(
+                  base64String: _captcha,
+                  onRefreshCaptcha: _getCaptcha,
+                ),
+              ),
+            ),
+          ],
         ),
-        SizedBox(width: 10.w),
-        Base64Image(base64String: _captcha, onRefreshCaptcha: _getCaptcha),
       ],
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      appBar: AppBar(
-        toolbarHeight: 0,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.white,
-          statusBarBrightness: Brightness.light,
-          statusBarIconBrightness: Brightness.dark,
-          systemNavigationBarColor: Colors.white, // 底部导航栏背景
-          systemNavigationBarIconBrightness: Brightness.dark, // 底部导航栏图标颜色
-        ),
-      ),
-      backgroundColor: Colors.white,
-      resizeToAvoidBottomInset: false,
-      body: SafeArea(
-        child: Column(
-          children: [
-            PageHeader(
-              title: '登录',
-              showRightIcon: false,
-              showLeftBackIcon: false,
-              backgroundColor: Colors.white,
-            ),
-            Expanded(
-              flex: 1,
-              child: Padding(
-                padding: EdgeInsetsGeometry.symmetric(
-                  horizontal: 16.w,
-                  vertical: 10.w,
-                ),
-                child: Column(
-                  children: [
-                    SizedBox(height: 20.w),
-                    // 邮箱
-                    TextField(
-                      controller: _emailController,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: const Color.fromRGBO(242, 242, 242, 1),
-                        hintText: '请输入邮箱',
-                        hintStyle: TextStyle(
-                          color: const Color.fromRGBO(122, 122, 122, 1),
-                          fontSize: 16.sp,
+      backgroundColor: palette.surface,
+      body: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: palette.overlay,
+        child: SafeArea(
+          child: Column(
+            children: [
+              PageHeader(
+                title: '登录',
+                showRightIcon: false,
+                showLeftBackIcon: false,
+                showBorder: false,
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: EdgeInsetsGeometry.symmetric(
+                    horizontal: 20.w,
+                    vertical: 12.h,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SizedBox(height: 20.h),
+                      // 邮箱
+                      TextField(
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
+                        textInputAction: TextInputAction.next,
+                        autofillHints: const [AutofillHints.email],
+                        style: TextStyle(
+                          fontSize: 15.sp,
+                          color: palette.textPrimary,
                         ),
-                        border: OutlineInputBorder(
-                          borderSide: BorderSide.none,
-                          borderRadius: BorderRadius.circular(8.r),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: 20.w),
-                    // 密码
-                    TextField(
-                      controller: _passwordController,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        filled: true,
-                        fillColor: const Color.fromRGBO(242, 242, 242, 1),
-                        hintText: '请输入密码',
-                        hintStyle: TextStyle(
-                          color: const Color.fromRGBO(122, 122, 122, 1),
-                          fontSize: 16.sp,
-                        ),
-                        border: OutlineInputBorder(
-                          borderSide: BorderSide.none,
-                          borderRadius: BorderRadius.circular(8.r),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: 20.w),
-                    _buildCaptchaInput(),
-                    SizedBox(height: 10.w),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: GestureDetector(
-                        onTap: () {
-                          // 跳转到注册页面
-                          Navigator.pushNamed(context, RoutePath.register);
+                        onChanged: (_) {
+                          if (_emailError != null) {
+                            setState(() => _emailError = null);
+                          }
                         },
-                        child: Text(
-                          '没有账号?',
-                          style: TextStyle(
-                            color: const Color.fromRGBO(0, 95, 255, 1),
-                            fontSize: 16.sp,
+                        decoration: _inputDecoration(
+                          context,
+                          'name@example.com',
+                          label: '邮箱',
+                          errorText: _emailError,
+                        ),
+                      ),
+                      SizedBox(height: 16.h),
+                      // 密码
+                      TextField(
+                        controller: _passwordController,
+                        obscureText: true,
+                        textInputAction: TextInputAction.done,
+                        autofillHints: const [AutofillHints.password],
+                        style: TextStyle(
+                          fontSize: 15.sp,
+                          color: palette.textPrimary,
+                        ),
+                        onSubmitted: (_) => _login(),
+                        decoration: _inputDecoration(
+                          context,
+                          '请输入密码',
+                          label: '密码',
+                          errorText: _passwordError,
+                        ),
+                      ),
+                      SizedBox(height: 16.h),
+                      _buildCaptchaInput(),
+                      SizedBox(height: 4.h),
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: Semantics(
+                          button: true,
+                          label: '没有账号，去注册',
+                          child: InkWell(
+                            onTap: () {
+                              // 跳转到注册页面
+                              Navigator.pushNamed(context, RoutePath.register);
+                            },
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 4.w,
+                                vertical: 10.h,
+                              ),
+                              child: Text(
+                                '没有账号？去注册',
+                                style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontSize: 14.sp,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    SizedBox(height: 20.w),
-                    // 登录按钮
-                    _buildLoginBtn(),
-                  ],
+                      SizedBox(height: 16.h),
+                      // 登录按钮
+                      PrimaryButton(
+                        text: '登录',
+                        width: double.infinity,
+                        height: 48,
+                        busy: _submitting,
+                        onPressed: _login,
+                      ),
+                      SizedBox(height: 20.h),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

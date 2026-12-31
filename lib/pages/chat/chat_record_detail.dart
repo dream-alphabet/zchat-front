@@ -12,6 +12,7 @@ import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 聊天记录详情页(合并转发)
 class ChatRecordDetailPage extends StatefulWidget {
@@ -54,8 +55,9 @@ class _ChatRecordDetailPageState extends State<ChatRecordDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     return Scaffold(
-      backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
+      backgroundColor: palette.pageBg,
       body: SafeArea(
         child: Column(
           children: [
@@ -63,7 +65,6 @@ class _ChatRecordDetailPageState extends State<ChatRecordDetailPage> {
               title: '聊天记录',
               showLeftBackIcon: true,
               showRightIcon: false,
-              backgroundColor: const Color.fromRGBO(237, 237, 237, 1),
             ),
             Expanded(
               child: ListView.builder(
@@ -90,7 +91,7 @@ class _ChatRecordDetailPageState extends State<ChatRecordDetailPage> {
                             '${message.sendTime > 0 ? formatTimestamp(message.sendTime) : ''}',
                             style: TextStyle(
                               fontSize: 12.sp,
-                              color: Colors.grey,
+                              color: palette.textHint,
                             ),
                           ),
                         ),
