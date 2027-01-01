@@ -6,6 +6,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
 import 'package:zchat/api/contact.dart';
 import 'package:zchat/common/constants.dart';
+import 'package:zchat/common/event_bus.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
@@ -31,10 +32,20 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
   ContactInfoRes? _contactInfo;
   // 用户信息store
   final _userController = Get.find<UserController>();
+  StreamSubscription<ServerMsgEvent>? _statusSubscription;
 
   @override
   void initState() {
     super.initState();
+    _statusSubscription = eventBus.on<ServerMsgEvent>().listen((event) {
+      if (event.type != ServerMsgType.contactStatusUpdate) return;
+      final data = event.msg;
+      if (data is Map && data['contactId'] == _contactId) {
+        if (mounted) {
+          unawaited(_getContactInfo());
+        }
+      }
+    });
     // 接收联系人id参数
     Future.microtask(() {
       if (ModalRoute.of(context) != null) {
@@ -44,6 +55,12 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
         _getContactInfo();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _statusSubscription?.cancel();
+    super.dispose();
   }
 
   // 获取联系人信息
@@ -114,7 +131,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
           ),
           // 跳转到聊天信息页面(只有好友有)
           if (_contactInfo?.contactType == UserContactTypeEnum.user &&
-              _contactInfo?.contactStatus == UserContactStatusEnum.friend)
+              UserContactStatusEnum.isFriendLike(_contactInfo?.contactStatus))
             Semantics(
               button: true,
               label: '更多操作',
@@ -371,7 +388,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
   // 是否可以添加到通讯录
   bool _canAdd() {
     // 已经是好友不能添加
-    return _contactInfo?.contactStatus != UserContactStatusEnum.friend;
+    return !UserContactStatusEnum.isFriendLike(_contactInfo?.contactStatus);
   }
 
   // 构建底部操作区域
@@ -393,7 +410,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
               _getContactInfo();
             }
           }),
-        if (_contactInfo?.contactStatus == UserContactStatusEnum.friend)
+        if (UserContactStatusEnum.isFriendLike(_contactInfo?.contactStatus))
           _buildBottomBtn('发消息', () {
             Navigator.pushNamed(
               context,
@@ -427,7 +444,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
                 _buildCenter(),
                 SizedBox(height: 8.h),
                 if (_contactInfo?.contactType == UserContactTypeEnum.user &&
-                    _contactInfo?.contactStatus == UserContactStatusEnum.friend)
+                    UserContactStatusEnum.isFriendLike(_contactInfo?.contactStatus))
                   _buildUserInfoCard(),
                 if (_showMomentsEntry()) _buildMomentsEntry(),
                 SizedBox(height: 12.h),

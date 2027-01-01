@@ -674,6 +674,17 @@ void _handleProfileUpdate(dynamic msg) {
   eventBus.fire(ServerMsgEvent(type: ServerMsgType.profileUpdate, msg: userId));
 }
 
+void _handleContactStatusUpdate(dynamic msg) {
+  if (msg is! Map) return;
+  final contactId = msg['contactId'];
+  final status = msg['status'];
+  if (contactId is! String || contactId.isEmpty || status is! int) return;
+  if (Get.isRegistered<UserContactController>()) {
+    Get.find<UserContactController>().updateStatus(contactId, status);
+  }
+  eventBus.fire(ServerMsgEvent(type: ServerMsgType.contactStatusUpdate, msg: msg));
+}
+
 // 通话页尚未订阅时的 RTC 信令缓存
 bool _rtcListenerActive = false;
 final List<ChatMessageRes> _pendingRtcSignals = [];
@@ -980,6 +991,9 @@ void handleServerMsg(
     } else if (serverMsg.type == ServerMsgType.profileUpdate) {
       // 头像或朋友圈背景更新
       _handleProfileUpdate(serverMsg.msg);
+    } else if (serverMsg.type == ServerMsgType.contactStatusUpdate) {
+      // 拉黑/解除拉黑后同步双方联系人状态
+      _handleContactStatusUpdate(serverMsg.msg);
     }
   } catch (e) {
     // 解析失败只丢弃这一帧，不能让上层监听退出

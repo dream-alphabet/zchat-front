@@ -9,6 +9,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import 'package:reorderable_grid_view/reorderable_grid_view.dart';
+import 'package:video_player/video_player.dart';
 import 'package:zchat/api/moments.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/icon.dart';
@@ -20,9 +21,60 @@ import 'package:zchat/widgets/modal.dart';
 import 'package:zchat/theme/app_theme.dart';
 import 'package:zchat/widgets/dialog.dart';
 
+bool isSupportedMomentVideo(String fileName) {
+  return fileName.toLowerCase().endsWith('.mp4');
+}
+
+bool isValidMomentVideoDuration(Duration duration) {
+  return duration > Duration.zero &&
+      duration <= const Duration(seconds: GlobalConstants.momentVideoMaxSeconds);
+}
+
+String formatMomentVideoDuration(Duration duration) {
+  final minutes = duration.inMinutes.remainder(60).toString().padLeft(2, '0');
+  final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return '$minutes:$seconds';
+}
+
+String? momentVideoValidationError({
+  required String fileName,
+  int? size,
+  Duration? duration,
+}) {
+  if (!isSupportedMomentVideo(fileName)) {
+    return '仅支持 MP4 视频';
+  }
+  if (size != null) {
+    if (size <= 0) return '视频文件无效';
+    if (size > GlobalConstants.momentVideoMaxSize) {
+      return '视频不能大于${GlobalConstants.momentVideoMaxMB}MB';
+    }
+  }
+  if (duration != null && !isValidMomentVideoDuration(duration)) {
+    return duration > const Duration(seconds: GlobalConstants.momentVideoMaxSeconds)
+        ? '视频时长不能超过${GlobalConstants.momentVideoMaxSeconds}秒'
+        : '无法读取视频信息';
+  }
+  return null;
+}
+
+typedef MomentVideoDurationReader = Future<Duration> Function(String path);
+
+Future<Duration> _readMomentVideoDuration(String path) async {
+  final controller = VideoPlayerController.file(File(path));
+  try {
+    await controller.initialize();
+    return controller.value.duration;
+  } finally {
+    await controller.dispose();
+  }
+}
+
 // 朋友圈发布页面
 class MomentsPublishPage extends StatefulWidget {
-  const MomentsPublishPage({super.key});
+  final MomentVideoDurationReader? durationReader;
+
+  const MomentsPublishPage({super.key, this.durationReader});
 
   @override
   State<MomentsPublishPage> createState() => _MomentsPublishPageState();
@@ -40,6 +92,9 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
 
   // 图片列表
   final List<XFile> _imageList = [];
+  // 单个视频（与图片列表互斥）
+  XFile? _videoFile;
+  Duration _videoDuration = Duration.zero;
 
   // 可见类型: 0-公开, 1-私密, 2-部分可见, 3-不给谁看
   int _visibleType = 0;
@@ -70,8 +125,9 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
   // 是否正在发布中
   bool _isPublishing = false;
 
-  // 是否没有输入任何内容(文本，图片)
-  bool get _isEmpty => _text.trim().isEmpty && _imageList.isEmpty;
+  // 是否没有输入任何内容(文本，图片，视频)
+  bool get _isEmpty =>
+      _text.trim().isEmpty && _imageList.isEmpty && _videoFile == null;
 
   // 添加图片
   void _addImage(ImageSource source) async {
@@ -107,6 +163,63 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
     });
   }
 
+  // 选择单个视频，客户端先校验格式、大小和时长，服务端会再次校验
+  Future<void> _pickVideo(ImageSource source) async {
+    if (_imageList.isNotEmpty) {
+      ToastUtils.showGlobalToast(msg: '图片和视频不能同时发布');
+      return;
+    }
+    if (_videoFile != null) {
+      ToastUtils.showGlobalToast(msg: '只能上传一个视频');
+      return;
+    }
+    XFile? video;
+    try {
+      video = await ImagePicker().pickVideo(source: source);
+    } catch (_) {
+      if (mounted) ToastUtils.showGlobalToast(msg: '选择视频失败');
+      return;
+    }
+    if (video == null || !mounted) return;
+    var error = momentVideoValidationError(fileName: video.name);
+    if (error != null) {
+      ToastUtils.showGlobalToast(msg: error);
+      return;
+    }
+    int size;
+    try {
+      size = await video.length();
+    } catch (_) {
+      if (mounted) ToastUtils.showGlobalToast(msg: '读取视频失败');
+      return;
+    }
+    error = momentVideoValidationError(fileName: video.name, size: size);
+    if (error != null) {
+      ToastUtils.showGlobalToast(msg: error);
+      return;
+    }
+    try {
+      final duration =
+          await (widget.durationReader ?? _readMomentVideoDuration)(video.path);
+      if (!mounted) return;
+      error = momentVideoValidationError(
+        fileName: video.name,
+        size: size,
+        duration: duration,
+      );
+      if (error != null) {
+        ToastUtils.showGlobalToast(msg: error);
+        return;
+      }
+      setState(() {
+        _videoFile = video;
+        _videoDuration = duration;
+      });
+    } catch (_) {
+      if (mounted) ToastUtils.showGlobalToast(msg: '无法读取视频信息');
+    }
+  }
+
   // 发布动态
   Future<void> _publish() async {
     if (_isEmpty || _isPublishing) return;
@@ -118,10 +231,11 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
     setState(() => _isPublishing = true);
     var published = false;
     try {
+      final mediaFiles = _videoFile != null ? <XFile>[_videoFile!] : _imageList;
       // 校验总大小，避免超过 nginx/后端单请求限制
-      if (_imageList.isNotEmpty) {
+      if (mediaFiles.isNotEmpty) {
         var totalSize = 0;
-        for (final f in _imageList) {
+        for (final f in mediaFiles) {
           totalSize += await f.length();
         }
         if (totalSize > GlobalConstants.uploadMaxSize) {
@@ -140,7 +254,7 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
       }
       // 构建文件列表（异步读取，避免大图同步读盘阻塞 UI）
       final files = await Future.wait(
-        _imageList.map((f) => MultipartFile.fromFile(f.path, filename: f.name)),
+        mediaFiles.map((f) => MultipartFile.fromFile(f.path, filename: f.name)),
       );
       if (!mounted) return;
       await publishMomentsApi(
@@ -273,13 +387,13 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
     final palette = AppPalette.of(context);
     return Semantics(
       button: true,
-      label: '添加图片',
+      label: _imageList.isEmpty ? '添加图片或视频' : '添加图片',
       child: GestureDetector(
         key: key,
         behavior: HitTestBehavior.opaque,
         onTap: () {
           _focusNode.unfocus();
-          showImageSourceSheet(context, _addImage);
+          _showMediaPickerSheet();
         },
         child: Container(
           width: 96.w,
@@ -337,6 +451,94 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
     setState(() {
       _imageList.removeAt(index);
     });
+  }
+
+  void _showMediaPickerSheet() {
+    showMyBottomSheet(context, [
+      if (_videoFile == null) ...[
+        SheetItem('从相册中选择图片', () => _addImage(ImageSource.gallery)),
+        SheetItem('拍照', () => _addImage(ImageSource.camera)),
+      ],
+      if (_imageList.isEmpty) ...[
+        SheetItem('从相册中选择视频', () => _pickVideo(ImageSource.gallery)),
+        SheetItem('拍摄视频', () => _pickVideo(ImageSource.camera)),
+      ],
+    ]);
+  }
+
+  void _removeVideo() {
+    setState(() {
+      _videoFile = null;
+      _videoDuration = Duration.zero;
+    });
+  }
+
+  // 已选视频占位（含删除按钮）
+  Widget _buildVideoItem() {
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8.r),
+          child: Container(
+            width: 100.w,
+            height: 100.w,
+            color: AppColors.mediaPlaceholder,
+            alignment: Alignment.center,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 4.h,
+              children: [
+                Icon(
+                  Icons.play_circle_outline_rounded,
+                  color: AppColors.onMedia,
+                  size: 36.w,
+                ),
+                Text(
+                  formatMomentVideoDuration(_videoDuration),
+                  style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                    color: AppColors.onMedia,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          top: 0,
+          right: 0,
+          child: Semantics(
+            button: true,
+            label: '删除视频',
+            excludeSemantics: true,
+            onTap: _removeVideo,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _removeVideo,
+              child: SizedBox(
+                width: 48.w,
+                height: 48.w,
+                child: Center(
+                  child: Container(
+                    width: 22.w,
+                    height: 22.w,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.mediaScrim,
+                    ),
+                    child: Icon(
+                      Icons.close,
+                      color: AppColors.onMedia,
+                      size: 14.w,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   // 构建单张图片项（含右上角删除按钮）
@@ -398,6 +600,12 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
 
   // 媒体(图片)上传区域（支持拖拽排序）
   Widget _buildImageUpload() {
+    if (_videoFile != null) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: _buildVideoItem(),
+      );
+    }
     final bool showUpload = _imageList.length < _maxImageCount;
     return ReorderableGridView.count(
       crossAxisCount: 3,

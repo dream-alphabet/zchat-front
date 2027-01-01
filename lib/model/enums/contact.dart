@@ -8,6 +8,15 @@ class UserContactStatusEnum {
   static const delete = 2;
   // 被好友删除
   static const beDeleted = 3;
+  // 已拉黑好友
+  static const blocked = 4;
+  // 被好友拉黑
+  static const beBlocked = 5;
+
+  // 好友或拉黑状态都保留好友关系（拉黑不删除好友和历史）
+  static bool isFriendLike(int? status) {
+    return status == friend || status == blocked || status == beBlocked;
+  }
 }
 
 // 联系人类型枚举

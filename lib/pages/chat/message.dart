@@ -78,6 +78,12 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
 
   // 联系人信息
   ContactInfoRes? _contactInfo;
+  // 拉黑期间双方都不能发起通话
+  bool get _callsBlocked {
+    final status = _contactInfo?.contactStatus;
+    return status == UserContactStatusEnum.blocked ||
+        status == UserContactStatusEnum.beBlocked;
+  }
 
   // 联系人名称
   String get _contactName {
@@ -876,6 +882,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
             _needsLatestRefresh = true;
           }
         }
+        if (mounted && _contactId.isNotEmpty) {
+          unawaited(_getContactInfo(closeIfMissing: false));
+        }
         return;
       }
       // 群聊解散
@@ -912,6 +921,23 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         showPromptDialog(context, '你已不在该会话中').whenComplete(() {
           if (mounted) Navigator.pop(context);
         });
+        return;
+      }
+      // 同步拉黑/解除拉黑后的联系人状态
+      if (event.type == ServerMsgType.contactStatusUpdate) {
+        final data = event.msg;
+        if (data is Map && data['contactId'] == _contactId) {
+          final status = data['status'];
+          if (status is int && mounted) {
+            if (_contactInfo == null) {
+              unawaited(_getContactInfo(closeIfMissing: false));
+            } else {
+              setState(() {
+                _contactInfo?.contactStatus = status;
+              });
+            }
+          }
+        }
         return;
       }
       // 更新群聊信息
@@ -1175,14 +1201,16 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     }
   }
 
-  Future<void> _getContactInfo() async {
+  Future<void> _getContactInfo({bool closeIfMissing = true}) async {
     try {
       final contactInfo = await getContactInfoApi(_contactId);
       if (!mounted) return;
       // 结果为空
       if (contactInfo == null) {
-        ToastUtils.showGlobalToast(msg: '没有查询到该联系人信息');
-        Navigator.pop(context);
+        if (closeIfMissing) {
+          ToastUtils.showGlobalToast(msg: '没有查询到该联系人信息');
+          Navigator.pop(context);
+        }
         return;
       }
       _contactInfo = contactInfo;
@@ -2476,7 +2504,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       ),
       // 机器人不能通话，隐藏通话入口
       if (_contactType == UserContactTypeEnum.user &&
-          _contactId != GlobalConstants.robotContactId)
+          _contactId != GlobalConstants.robotContactId &&
+          !_callsBlocked)
         SheetItem('视频通话', _videoCall),
       SheetItem('个人名片', _selectContact),
     ]);
@@ -2687,7 +2716,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                       showRightIcon: true,
                       rightIconList: [
                         if (_contactType == UserContactTypeEnum.user &&
-                            _contactId != GlobalConstants.robotContactId)
+                            _contactId != GlobalConstants.robotContactId &&
+                            !_callsBlocked)
                           Semantics(
                             button: true,
                             label: '音视频通话',
@@ -2835,6 +2865,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       if (atLatest) {
         _markSessionRead();
       }
+    }
+    // 从朋友设置返回后同步拉黑/解除等状态，及时显示或隐藏通话入口
+    if (mounted && _contactId.isNotEmpty) {
+      unawaited(_getContactInfo(closeIfMissing: false));
     }
   }
 

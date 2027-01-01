@@ -401,8 +401,19 @@ class _MyPageState extends State<MyPage> {
                             color: AppColors.primary,
                           ),
                           title: '我的二维码',
+                          showBorder: true,
                           onTap: () =>
                               Navigator.pushNamed(context, RoutePath.myQRCode),
+                        ),
+                        _buildNavRow(
+                          leading: Icon(
+                            Icons.block_outlined,
+                            size: 20.w,
+                            color: AppColors.primary,
+                          ),
+                          title: '黑名单',
+                          onTap: () =>
+                              Navigator.pushNamed(context, RoutePath.blacklist),
                         ),
                       ],
                       ),

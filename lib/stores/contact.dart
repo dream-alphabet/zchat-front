@@ -169,6 +169,17 @@ class UserContactController extends GetxController {
     _touchUser(userId);
   }
 
+  // 更新好友状态（拉黑/解除拉黑后同步本地联系人列表）
+  void updateStatus(String contactId, int status) {
+    final index = userList.indexWhere((c) => c.contactId == contactId);
+    if (index == -1) {
+      return;
+    }
+    userList[index].status = status;
+    userList[index] = userList[index];
+    _touchUser(contactId);
+  }
+
   // 删除群聊
   void delGroup(String groupId) {
     groupList.removeWhere((group) => group.contactId == groupId);

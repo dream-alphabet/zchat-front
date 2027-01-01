@@ -49,6 +49,10 @@ class GlobalConstants {
   // 单次请求总上传上限（低于 nginx/后端 120MB 限制，留出 multipart 开销）
   static const uploadMaxMB = 115;
   static const uploadMaxSize = uploadMaxMB * 1000 * 1000;
+  // 朋友圈单个视频上限（与后端时长/大小限制保持一致）
+  static const momentVideoMaxMB = 100;
+  static const momentVideoMaxSize = momentVideoMaxMB * 1000 * 1000;
+  static const momentVideoMaxSeconds = 60;
   // 支持的媒体格式
   // 图片格式
   static const imageFormats = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp'];
@@ -78,6 +82,9 @@ class Api {
   static const getContactList = '/contact/list';
   static const searchContact = '/contact/search';
   static const delContact = '/contact/delete';
+  static const blockContact = '/contact/block';
+  static const unblockContact = '/contact/unblock';
+  static const getBlacklist = '/contact/blacklist';
   static const getChatSessionList = '/chat/session/list';
   static const unreadSync = '/chat/unread/sync';
   static const sendMessage = '/chat/send';
@@ -140,6 +147,8 @@ class RoutePath {
   static const personDesc = 'personDesc';
   // 帮助与反馈
   static const helpFeedback = 'helpFeedback';
+  // 黑名单
+  static const blacklist = 'blacklist';
   // 聊天信息
   static const chatInfo = 'chatInfo';
   // 好友设置

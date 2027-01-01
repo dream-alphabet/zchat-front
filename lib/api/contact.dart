@@ -76,3 +76,22 @@ Future<void> delContactApi(String contactId, int contactType) async {
 Future<void> updateContactSettingApi(UpdateContactSettingReq data) async {
   await request.post(Api.updateContactSetting, data: data.toJson());
 }
+
+// 拉黑好友
+Future<void> blockContactApi(String contactId) async {
+  await request.post(Api.blockContact, data: {'contactId': contactId});
+}
+
+// 解除拉黑
+Future<void> unblockContactApi(String contactId) async {
+  await request.post(Api.unblockContact, data: {'contactId': contactId});
+}
+
+// 获取黑名单
+Future<List<UserContactRes>> getBlacklistApi() async {
+  final list = List.from(await request.get(Api.getBlacklist));
+  return List.generate(
+    list.length,
+    (index) => UserContactRes.fromJson(list[index]),
+  );
+}

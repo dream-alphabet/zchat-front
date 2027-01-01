@@ -41,6 +41,8 @@ class ServerMsgType {
   static const aiTyping = 'aiTyping';
   // 头像或朋友圈背景更新
   static const profileUpdate = 'profileUpdate';
+  // 联系人关系状态更新（拉黑/解除拉黑）
+  static const contactStatusUpdate = 'contactStatusUpdate';
   // 客户端 WebSocket 重连成功（本地事件）
   static const reconnected = 'reconnected';
 }

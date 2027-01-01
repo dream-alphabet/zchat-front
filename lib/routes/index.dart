@@ -9,6 +9,7 @@ import 'package:zchat/pages/chat/video_call.dart';
 import 'package:zchat/pages/chat/voice_call.dart';
 import 'package:zchat/pages/contact/add_contact.dart';
 import 'package:zchat/pages/contact/add_friend.dart';
+import 'package:zchat/pages/contact/blacklist.dart';
 import 'package:zchat/pages/contact/chat_history.dart';
 import 'package:zchat/pages/contact/chat_info.dart';
 import 'package:zchat/pages/contact/contact_select.dart';
@@ -60,6 +61,7 @@ final Map<String, WidgetBuilder> routes = {
   RoutePath.gender: (ctx) => GenderPage(),
   RoutePath.personDesc: (ctx) => PersonDescPage(),
   RoutePath.helpFeedback: (ctx) => const HelpFeedbackPage(),
+  RoutePath.blacklist: (ctx) => const BlacklistPage(),
   RoutePath.friendSetting: (ctx) => FriendSettingPage(),
   RoutePath.chatInfo: (ctx) => ChatInfoPage(),
   RoutePath.addContact: (ctx) => AddContactPage(),

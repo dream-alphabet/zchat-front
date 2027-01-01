@@ -209,7 +209,7 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
       if (!isRtcCallEndForMessage(signalData, messageId)) {
         return;
       }
-      _beCallEnd();
+      _beCallEnd(toast: callEndToastMessage(signalData));
     }
   }
 
@@ -454,7 +454,7 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
     return true;
   }
 
-  Future<void> _beCallEnd() async {
+  Future<void> _beCallEnd({String toast = '对方已挂断'}) async {
     isManualHangup = true;
     reconnectTimer?.cancel();
     _candidateBatcher?.cancel();
@@ -462,7 +462,7 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
     CallTone.vibrate();
     await peerConnection?.close();
     await ToastUtils.showGlobalToastAsync(
-      msg: '对方已挂断',
+      msg: toast,
       duration: const Duration(seconds: 1),
     );
     pendingOffer = null;

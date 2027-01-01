@@ -457,6 +457,13 @@ bool isRtcCallEndForMessage(dynamic signalData, int messageId) {
   return signalData is Map && signalData['messageId'] == messageId;
 }
 
+// 被拉黑中断通话和普通挂断使用不同提示
+String callEndToastMessage(dynamic signalData) {
+  return signalData is Map && signalData['reason'] == 'blocked'
+      ? '已拉黑'
+      : '对方已挂断';
+}
+
 // 撤回消息只有在没有更新消息时才允许更新会话预览
 // 通话重连决策：手动挂断/重连中忽略，超过重试次数异常挂断，否则重试
 enum CallRetryAction { ignore, endCall, retry }
