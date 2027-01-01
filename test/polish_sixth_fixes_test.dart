@@ -3,18 +3,21 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:zchat/model/chat.dart';
+import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/chat.dart';
+import 'package:zchat/common/constants.dart';
 import 'package:zchat/pages/chat/widgets/chat_message.dart';
 import 'package:zchat/pages/discover/moments/publish.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/theme/app_theme.dart';
 
-Widget _app(Widget child) => ScreenUtilInit(
+Widget _app(Widget child, {RouteFactory? onGenerateRoute}) => ScreenUtilInit(
       designSize: const Size(360, 640),
       builder: (context, _) => MaterialApp(
         theme: buildLightTheme(),
         home: child,
+        onGenerateRoute: onGenerateRoute,
       ),
     );
 
@@ -108,5 +111,66 @@ void main() {
     await tester.pump();
     expect(retried, 1);
     handle.dispose();
+  });
+
+  testWidgets('发布页：切换可见类型后清空已选联系人', (tester) async {
+    Get.testMode = true;
+    final contacts = Get.put(UserContactController());
+    contacts.userList.add(UserContactRes(
+      userId: 'U1',
+      contactId: 'F1',
+      contactType: 0,
+      status: 1,
+      createTime: 0,
+      updateTime: 0,
+      originName: 'Friend',
+    ));
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      Get.reset();
+    });
+    await tester.pumpWidget(_app(
+      const MomentsPublishPage(),
+      onGenerateRoute: (settings) {
+        if (settings.name == RoutePath.contactSelect) {
+          return MaterialPageRoute(
+            builder: (ctx) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.pop(ctx, ['F1']),
+                child: const Text('pick'),
+              ),
+            ),
+          );
+        }
+        return null;
+      },
+    ));
+    await tester.pump();
+
+    await tester.tap(find.text('谁可以看'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('部分可见'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('选择联系人'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('pick'));
+    await tester.pumpAndSettle();
+    expect(find.text('Friend'), findsOneWidget);
+
+    await tester.tap(find.text('谁可以看'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('公开'));
+    await tester.pumpAndSettle();
+    expect(find.text('Friend'), findsNothing);
+
+    await tester.tap(find.text('谁可以看'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('部分可见'));
+    await tester.pumpAndSettle();
+    expect(find.text('Friend'), findsNothing);
+    expect(find.text('选择联系人'), findsOneWidget);
   });
 }

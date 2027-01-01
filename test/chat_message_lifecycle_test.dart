@@ -77,91 +77,95 @@ ResponseBody _ok([Object? data]) {
 }
 
 Map<String, dynamic> _contactJson() => {
-      'contactId': 'c1',
-      'contactName': 'Tester',
-      'contactStatus': 1,
-      'contactType': 0,
-      'memberCount': null,
-      'groupStatus': null,
-      'sessionId': 's1',
-      'disturb': 0,
-      'permission': 0,
-      'canViewMoments': true,
-      'gender': null,
-      'personDesc': null,
-    };
+  'contactId': 'c1',
+  'contactName': 'Tester',
+  'contactStatus': 1,
+  'contactType': 0,
+  'memberCount': null,
+  'groupStatus': null,
+  'sessionId': 's1',
+  'disturb': 0,
+  'permission': 0,
+  'canViewMoments': true,
+  'gender': null,
+  'personDesc': null,
+};
 
 Map<String, dynamic> _messageJson() => {
-      'messageId': 1,
-      'sessionId': 's1',
-      'messageType': MessageTypeEnum.file.type,
-      'messageContent': FileTypeEnum.file.messageContent,
-      'sendUserId': 'u1',
-      'sendUserNickname': 'n1',
-      'sendTime': 1,
-      'contactId': 'c1',
-      'contactName': 'Tester',
-      'contactType': 0,
-      'fileId': 1,
-      'fileName': 'a.txt',
-      'fileType': FileTypeEnum.file.type,
-      'fileSize': 1,
-      'status': MessageStatusEnum.sent.status,
-      'data': null,
-    };
+  'messageId': 1,
+  'sessionId': 's1',
+  'messageType': MessageTypeEnum.file.type,
+  'messageContent': FileTypeEnum.file.messageContent,
+  'sendUserId': 'u1',
+  'sendUserNickname': 'n1',
+  'sendTime': 1,
+  'contactId': 'c1',
+  'contactName': 'Tester',
+  'contactType': 0,
+  'fileId': 1,
+  'fileName': 'a.txt',
+  'fileType': FileTypeEnum.file.type,
+  'fileSize': 1,
+  'status': MessageStatusEnum.sent.status,
+  'data': null,
+};
 
 Map<String, dynamic> _textMessageJson(int messageId, String content) => {
-      ..._messageJson(),
-      'messageId': messageId,
-      'messageType': MessageTypeEnum.text.type,
-      'messageContent': content,
-      'fileId': null,
-      'fileName': null,
-      'fileType': null,
-      'fileSize': null,
-    };
+  ..._messageJson(),
+  'messageId': messageId,
+  'messageType': MessageTypeEnum.text.type,
+  'messageContent': content,
+  'fileId': null,
+  'fileName': null,
+  'fileType': null,
+  'fileSize': null,
+};
 
 void _mockPathProvider() {
   const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(
-    pathChannel,
-    (call) async => Directory.systemTemp.createTempSync('zchat_test_').path,
-  );
+        pathChannel,
+        (call) async => Directory.systemTemp.createTempSync('zchat_test_').path,
+      );
   const recordChannel = MethodChannel('com.llfbandit.record/messages');
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(recordChannel, (call) async => null);
 }
 
-Widget _app({int? targetMessageId, bool group = false}) => ScreenUtilInit(
-      designSize: const Size(360, 640),
-      builder: (context, _) => MaterialApp(
-        theme: buildLightTheme(),
-        scaffoldMessengerKey: globalScaffoldMessengerKey,
-        navigatorObservers: [routeObserver],
-        home: Scaffold(
-          body: Builder(
-            builder: (ctx) => TextButton(
-              onPressed: () => Navigator.push(
-                ctx,
-                MaterialPageRoute(
-                  settings: RouteSettings(
-                    arguments: {
-                      'contactId': 'c1',
-                      'contactType': group ? 1 : 0,
-                      'sessionId': 's1',
-                      'targetMessageId': ?targetMessageId,
-                    },
-                  ),
-                  builder: (_) => const ChatMessagePage(),
-                ),
+Widget _app({
+  int? targetMessageId,
+  bool group = false,
+  String sessionId = 's1',
+}) => ScreenUtilInit(
+  designSize: const Size(360, 640),
+  builder: (context, _) => MaterialApp(
+    theme: buildLightTheme(),
+    scaffoldMessengerKey: globalScaffoldMessengerKey,
+    navigatorObservers: [routeObserver],
+    home: Scaffold(
+      body: Builder(
+        builder: (ctx) => TextButton(
+          onPressed: () => Navigator.push(
+            ctx,
+            MaterialPageRoute(
+              settings: RouteSettings(
+                arguments: {
+                  'contactId': 'c1',
+                  'contactType': group ? 1 : 0,
+                  'sessionId': sessionId,
+                  'targetMessageId': ?targetMessageId,
+                },
               ),
-              child: const Text('open'),
+              builder: (_) => const ChatMessagePage(),
             ),
           ),
+          child: const Text('open'),
         ),
       ),
-    );
+    ),
+  ),
+);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -181,13 +185,15 @@ void main() {
         return Future.value(_ok(_contactJson()));
       }
       if (options.path == Api.getMsgList) {
-        return Future.value(ResponseBody.fromString(
-          jsonEncode({'code': 500, 'msg': 'server error'}),
-          500,
-          headers: {
-            Headers.contentTypeHeader: ['application/json; charset=utf-8'],
-          },
-        ));
+        return Future.value(
+          ResponseBody.fromString(
+            jsonEncode({'code': 500, 'msg': 'server error'}),
+            500,
+            headers: {
+              Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+            },
+          ),
+        );
       }
       return Future.value(_ok());
     };
@@ -232,14 +238,16 @@ void main() {
         return Future.value(_ok(1));
       }
       if (options.path == Api.getMsgList) {
-        return Future.value(_ok({
-          'pages': 2,
-          'total': 30,
-          'list': [
-            _textMessageJson(2, 'target'),
-            _textMessageJson(1, 'older'),
-          ],
-        }));
+        return Future.value(
+          _ok({
+            'pages': 2,
+            'total': 30,
+            'list': [
+              _textMessageJson(2, 'target'),
+              _textMessageJson(1, 'older'),
+            ],
+          }),
+        );
       }
       return Future.value(_ok());
     };
@@ -295,27 +303,33 @@ void main() {
       if (options.path == Api.getMsgList) {
         final page = options.queryParameters['page'] as int? ?? 1;
         if (page == 2) {
-          return Future.value(_ok({
-            'pages': 3,
-            'total': 45,
-            'list': [
-              _textMessageJson(31, 'newer'),
-              _textMessageJson(30, 'page2'),
-            ],
-          }));
+          return Future.value(
+            _ok({
+              'pages': 3,
+              'total': 45,
+              'list': [
+                _textMessageJson(31, 'newer'),
+                _textMessageJson(30, 'page2'),
+              ],
+            }),
+          );
         }
         if (page == 3) {
-          return Future.value(_ok({
+          return Future.value(
+            _ok({
+              'pages': 3,
+              'total': 45,
+              'list': [_textMessageJson(2, 'target')],
+            }),
+          );
+        }
+        return Future.value(
+          _ok({
             'pages': 3,
             'total': 45,
-            'list': [_textMessageJson(2, 'target')],
-          }));
-        }
-        return Future.value(_ok({
-          'pages': 3,
-          'total': 45,
-          'list': [_textMessageJson(45, 'latest')],
-        }));
+            'list': [_textMessageJson(45, 'latest')],
+          }),
+        );
       }
       return Future.value(_ok());
     };
@@ -368,19 +382,26 @@ void main() {
         final page = options.queryParameters['page'] as int? ?? 1;
         final maxMessageId = options.queryParameters['maxMessageId'] as int?;
         if (maxMessageId != null) {
-          return Future.value(_ok({
+          return Future.value(
+            _ok({
+              'pages': 3,
+              'total': 45,
+              'list': [_textMessageJson(29, 'older')],
+            }),
+          );
+        }
+        return Future.value(
+          _ok({
             'pages': 3,
             'total': 45,
-            'list': [_textMessageJson(29, 'older')],
-          }));
-        }
-        return Future.value(_ok({
-          'pages': 3,
-          'total': 45,
-          'list': page == 2
-              ? [_textMessageJson(31, 'page2 newer'), _textMessageJson(30, 'page2 older')]
-              : [_textMessageJson(45, 'latest')],
-        }));
+            'list': page == 2
+                ? [
+                    _textMessageJson(31, 'page2 newer'),
+                    _textMessageJson(30, 'page2 older'),
+                  ]
+                : [_textMessageJson(45, 'latest')],
+          }),
+        );
       }
       return Future.value(_ok());
     };
@@ -504,7 +525,8 @@ void main() {
             'clientMsgId': 'missing-file-msg',
             'messageType': MessageTypeEnum.file.type,
             'messageContent': FileTypeEnum.file.messageContent,
-            'localFilePath': '${Directory.systemTemp.path}/zchat_not_exists.pdf',
+            'localFilePath':
+                '${Directory.systemTemp.path}/zchat_not_exists.pdf',
             'fileName': 'missing.pdf',
             'fileType': FileTypeEnum.file.type,
             'fileSize': 10,
@@ -614,6 +636,75 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('历史位置重连保留历史，回到底部后才补拉最新页', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    var msgListCalls = 0;
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgList) {
+        msgListCalls++;
+        final list = msgListCalls == 1
+            ? [for (var i = 20; i >= 1; i--) _textMessageJson(i, 'history-$i')]
+            : [
+                for (var i = 35; i >= 21; i--)
+                  _textMessageJson(i, i == 35 ? 'reconnect-new' : 'new-$i'),
+              ];
+        return Future.value(
+          _ok({'pages': 1, 'total': list.length, 'list': list}),
+        );
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      removeActiveSession();
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    Get.put(MessageController());
+
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(msgListCalls, 1);
+    final listView = tester.widget<ListView>(find.byType(ListView));
+    final scroll = listView.controller!;
+    final historyOffset = scroll.position.maxScrollExtent / 2;
+    expect(historyOffset, greaterThan(50));
+    scroll.jumpTo(historyOffset);
+    await tester.pump();
+
+    eventBus.fire(
+      ServerMsgEvent<dynamic>(type: ServerMsgType.reconnected, msg: null),
+    );
+    await tester.pump();
+    // 正在看历史时不替换列表，也不发最新页请求
+    expect(msgListCalls, 1);
+    expect(find.text('reconnect-new'), findsNothing);
+
+    scroll.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(msgListCalls, 2);
+    expect(find.text('reconnect-new'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('从上层页面返回后历史位置收到新消息仍增加未读', (tester) async {
     Get.testMode = true;
     _mockPathProvider();
@@ -661,20 +752,21 @@ void main() {
     scroll.jumpTo(scroll.position.maxScrollExtent);
     await tester.pump();
 
-    final navigator = Navigator.of(tester.element(find.byType(ChatMessagePage)));
-    unawaited(navigator.push(MaterialPageRoute(
-      builder: (_) => const Scaffold(body: Text('cover')),
-    )));
+    final navigator = Navigator.of(
+      tester.element(find.byType(ChatMessagePage)),
+    );
+    unawaited(
+      navigator.push(
+        MaterialPageRoute(builder: (_) => const Scaffold(body: Text('cover'))),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('cover'), findsOneWidget);
     navigator.pop();
     await tester.pumpAndSettle();
 
     final live = _textMessageJson(99, 'live');
-    handleServerMsg(jsonEncode({
-      'type': ServerMsgType.chat,
-      'msg': live,
-    }));
+    handleServerMsg(jsonEncode({'type': ServerMsgType.chat, 'msg': live}));
     await tester.pump();
     expect(messageStore.unreadCount['s1'], 1);
     expect(scroll.offset, greaterThan(50));
@@ -692,17 +784,17 @@ void main() {
     request.dio.httpClientAdapter = adapter;
     adapter.handler = (options) {
       if (options.path == Api.getContactInfo) {
-        return Future.value(_ok({
-          ..._contactJson(),
-          'contactName': '测试群',
-          'contactType': 1,
-          'memberCount': null,
-        }));
+        return Future.value(
+          _ok({
+            ..._contactJson(),
+            'contactName': '测试群',
+            'contactType': 1,
+            'memberCount': null,
+          }),
+        );
       }
       if (options.path == Api.getMsgList) {
-        return Future.value(
-          _ok({'pages': 1, 'total': 0, 'list': []}),
-        );
+        return Future.value(_ok({'pages': 1, 'total': 0, 'list': []}));
       }
       return Future.value(_ok());
     };
@@ -726,5 +818,120 @@ void main() {
 
     expect(find.text('测试群'), findsOneWidget);
     expect(find.textContaining('(null)'), findsNothing);
+  });
+
+  testWidgets('sessionId 未解析时收到的实时消息在解析后回放', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    final contactResponse = Completer<ResponseBody>();
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) return contactResponse.future;
+      if (options.path == Api.getMsgList) {
+        return Future.value(_ok({'pages': 0, 'total': 0, 'list': []}));
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+
+    await tester.pumpWidget(_app(sessionId: ''));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    handleServerMsg(
+      jsonEncode({
+        'type': ServerMsgType.chat,
+        'msg': _textMessageJson(7, 'late message'),
+      }),
+    );
+    await tester.pump();
+    expect(find.text('late message'), findsNothing);
+
+    contactResponse.complete(_ok(_contactJson()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('late message'), findsOneWidget);
+    expect(messageStore.unreadCount['s1'] ?? 0, 0);
+  });
+
+  testWidgets('聊天页被上层页面覆盖时恢复未读，返回后重新清除', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgList) {
+        return Future.value(_ok({'pages': 0, 'total': 0, 'list': []}));
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(activeSessionId, 's1');
+
+    final navigator = Navigator.of(
+      tester.element(find.byType(ChatMessagePage)),
+    );
+    unawaited(
+      navigator.push(
+        MaterialPageRoute(builder: (_) => const Scaffold(body: Text('cover'))),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(activeSessionId, isEmpty);
+
+    handleServerMsg(
+      jsonEncode({
+        'type': ServerMsgType.chat,
+        'msg': _textMessageJson(99, 'behind cover'),
+      }),
+    );
+    await tester.pump();
+    expect(messageStore.unreadCount['s1'], 1);
+
+    navigator.pop();
+    await tester.pumpAndSettle();
+    expect(activeSessionId, 's1');
+    expect(messageStore.unreadCount['s1'], 0);
   });
 }

@@ -75,12 +75,22 @@ class ChatSessionStore extends GetxController {
   ) {
     final index = sessionList.indexWhere((s) => s.sessionId == sessionId);
     if (index != -1) {
-      sessionList[index] = sessionList[index].copyWith(
+      final existing = sessionList[index];
+      final existingTime = existing.lastReceiveTime;
+      // 乱序到达的旧消息不能把会话预览和排序时间改回过去；同一时间的撤回等更新仍允许
+      if (existingTime != null && lastReceiveTime < existingTime) {
+        return;
+      }
+      sessionList[index] = existing.copyWith(
         lastMessage: lastMessage,
         lastReceiveTime: lastReceiveTime,
       );
       _touchSession(sessionId);
     } else {
+      final pending = _pendingLastMessages[sessionId];
+      if (pending != null && lastReceiveTime < pending.lastReceiveTime) {
+        return;
+      }
       _pendingLastMessages[sessionId] = _PendingLastMessage(
         lastMessage,
         lastReceiveTime,

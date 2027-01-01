@@ -39,6 +39,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
   bool _isLiking = false;
   // 是否正在加载更多评论
   bool _isLoadingComments = false;
+  // 评论请求序号：删除后重拉会使在途的加载更多响应失效
+  int _commentRequestSeq = 0;
   // 评论分页页码（时间线默认已带最新一页）
   int _commentPage = 1;
   // SelectableText焦点控制器
@@ -142,9 +144,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                         filled: true,
                         fillColor: palette.inputBg,
                         hintText: hintText,
-                        hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                          color: palette.textHint,
-                        ),
+                        hintStyle: Theme.of(context).textTheme.bodyMedium!
+                            .copyWith(color: palette.textHint),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(AppRadius.lg.r),
                           borderSide: BorderSide.none,
@@ -185,6 +186,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                             );
                             if (!mounted) return;
                             setState(() {
+                              // 新评论落地后旧重拉响应不能再替换列表，否则会把刚发的评论覆盖掉
+                              _commentRequestSeq++;
+                              _isLoadingComments = false;
                               post.commentList.add(comment);
                               post.commentCount += 1;
                             });
@@ -217,6 +221,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
       final serverRemoved = await deleteCommentApi(comment.id);
       if (!mounted) return;
       setState(() {
+        // 删除改变了列表，所有在途的评论重拉/加载更多结果都不能再覆盖本地
+        _commentRequestSeq++;
+        _isLoadingComments = false;
         final ids = collectCommentSubtreeIds(post.commentList, comment.id);
         final before = post.commentList.length;
         post.commentList.removeWhere((c) => ids.contains(c.id));
@@ -227,8 +234,11 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             ? post.commentCount - removed
             : 0;
       });
-      // 删除评论会让后面的评论前移；超过一页时重拉最新一页并重置页码，避免下次加载更多跳项
-      if (post.commentCount > 50) {
+      // 删除评论会让后面的评论前移；超过一页或本地少于总数时重拉最新一页，避免漏评论/分页跳项
+      if (post.commentCount > 50 ||
+          post.commentList.length < post.commentCount) {
+        // 重拉失败时“查看更多评论”从第 1 页重试，不能直接请求可能为空的第 2 页
+        _commentPage = 0;
         await _reloadLatestComments();
       }
     } catch (_) {
@@ -237,24 +247,31 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
   }
 
   Future<void> _reloadLatestComments() async {
+    final seq = ++_commentRequestSeq;
+    setState(() => _isLoadingComments = true);
     try {
       final res = await getMomentsCommentsApi(
         postId: post.postId,
         page: 1,
         pageSize: 50,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _commentRequestSeq) return;
       setState(() {
+        final ordered = commentsOldestFirst(
+          List<MomentsCommentItem>.from(res.list),
+        );
         post.commentList
           ..clear()
-          ..addAll(List<MomentsCommentItem>.from(res.list));
-        if (res.total > 0) {
-          post.commentCount = res.total;
-        }
+          ..addAll(ordered);
+        post.commentCount = res.total;
         _commentPage = 1;
       });
     } catch (_) {
       // request.dart 已弹提示
+    } finally {
+      if (mounted && seq == _commentRequestSeq) {
+        setState(() => _isLoadingComments = false);
+      }
     }
   }
 
@@ -276,27 +293,22 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
   // 显示操作菜单（点赞/评论）：自定义 showAppMenu（替代 showMenu）
   void _showActionMenu(Offset position) {
     _closeAppMenu?.call();
-    _closeAppMenu = showAppMenu(
-      context,
-      position,
-      [
-        AppMenuItem(
-          label: post.liked ? '取消点赞' : '点赞',
-          icon: post.liked ? Icons.favorite : Icons.favorite_border,
-          iconColor: post.liked
-              ? AppColors.danger
-              : AppPalette.of(context).textPrimary,
-          onTap: _toggleLike,
-        ),
-        AppMenuItem(
-          label: '评论',
-          icon: Icons.comment_outlined,
-          iconColor: AppPalette.of(context).textPrimary,
-          onTap: _showCommentInput,
-        ),
-      ],
-      width: 190,
-    );
+    _closeAppMenu = showAppMenu(context, position, [
+      AppMenuItem(
+        label: post.liked ? '取消点赞' : '点赞',
+        icon: post.liked ? Icons.favorite : Icons.favorite_border,
+        iconColor: post.liked
+            ? AppColors.danger
+            : AppPalette.of(context).textPrimary,
+        onTap: _toggleLike,
+      ),
+      AppMenuItem(
+        label: '评论',
+        icon: Icons.comment_outlined,
+        iconColor: AppPalette.of(context).textPrimary,
+        onTap: _showCommentInput,
+      ),
+    ], width: 190);
   }
 
   // 生成唯一Hero tag
@@ -338,9 +350,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                   errorBuilder: (context, error, stackTrace) => Center(
                     child: Text(
                       '图片加载失败，点击返回',
-                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                        color: AppColors.onMedia,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall!.copyWith(color: AppColors.onMedia),
                     ),
                   ),
                   minScale: PhotoViewComputedScale.contained,
@@ -376,7 +388,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
       imgSize = 80.w;
     }
     // 限制解码尺寸(显示尺寸对应的物理像素), 避免朋友圈图片全分辨率解码
-    final cacheSize = (imgSize * MediaQuery.devicePixelRatioOf(context)).round();
+    final cacheSize = (imgSize * MediaQuery.devicePixelRatioOf(context))
+        .round();
     final imageList = mediaList.where((m) => m.mediaType != 2).toList();
 
     return SizedBox(
@@ -431,9 +444,10 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                         Text(
                           '加载失败，点击重试',
                           textAlign: TextAlign.center,
-                          style: Theme.of(context).textTheme.labelSmall!.copyWith(
-                            color: AppPalette.of(ctx).textSecondary,
-                          ),
+                          style: Theme.of(context).textTheme.labelSmall!
+                              .copyWith(
+                                color: AppPalette.of(ctx).textSecondary,
+                              ),
                         ),
                       ],
                     ),
@@ -503,9 +517,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             final name = contact?.contactName ?? like.nickname;
             return Text(
               name,
-              style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                color: palette.link,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall!.copyWith(color: palette.link),
             );
           }),
           if (hasMore)
@@ -526,9 +540,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                   child: Center(
                     child: Text(
                       _likesExpanded ? '收起' : '...等$totalCount人',
-                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                        color: palette.textHint,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall!.copyWith(color: palette.textHint),
                     ),
                   ),
                 ),
@@ -537,9 +551,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
           if (_likesExpanded && totalCount > likeList.length)
             Text(
               '仅显示最新${likeList.length}人',
-              style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                color: palette.textHint,
-              ),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall!.copyWith(color: palette.textHint),
             ),
         ],
       ),
@@ -556,7 +570,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
         : commentList.length;
     // 评论列表按时间正序保存，折叠时展示最新的 3 条
     final displayList = (totalComments > 3 && !_commentsExpanded)
-        ? commentList.sublist(commentList.length > 3 ? commentList.length - 3 : 0)
+        ? commentList.sublist(
+            commentList.length > 3 ? commentList.length - 3 : 0,
+          )
         : commentList;
     final hasMore = totalComments > 3;
 
@@ -578,11 +594,11 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             final commenterName = contact?.contactName ?? comment.nickname;
             final replyToName =
                 comment.replyToNickname == null || comment.replyToUserId == null
-                    ? null
-                    : (_userContactController
-                            .getUserContact(comment.replyToUserId!)
-                            ?.contactName ??
-                        comment.replyToNickname);
+                ? null
+                : (_userContactController
+                          .getUserContact(comment.replyToUserId!)
+                          ?.contactName ??
+                      comment.replyToNickname);
             final replyLabel =
                 '$commenterName${replyToName == null ? '' : ' 回复 $replyToName'}: ${comment.content}，点击回复${isMyPost ? '，长按删除' : ''}';
             return Semantics(
@@ -618,31 +634,31 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                           children: [
                             TextSpan(
                               text: commenterName,
-                              style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                                color: palette.link,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: Theme.of(context).textTheme.bodySmall!
+                                  .copyWith(
+                                    color: palette.link,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                             ),
                             if (replyToName != null) ...[
                               TextSpan(
                                 text: ' 回复 ',
-                                style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                                  color: palette.textSecondary,
-                                ),
+                                style: Theme.of(context).textTheme.bodySmall!
+                                    .copyWith(color: palette.textSecondary),
                               ),
                               TextSpan(
                                 text: replyToName,
-                                style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                                  color: palette.link,
-                                  fontWeight: FontWeight.w500,
-                                ),
+                                style: Theme.of(context).textTheme.bodySmall!
+                                    .copyWith(
+                                      color: palette.link,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                               ),
                             ],
                             TextSpan(
                               text: ': ${comment.content}',
-                              style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                                color: palette.textPrimary,
-                              ),
+                              style: Theme.of(context).textTheme.bodySmall!
+                                  .copyWith(color: palette.textPrimary),
                             ),
                           ],
                         ),
@@ -672,9 +688,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       _commentsExpanded ? '收起' : '展开全部$totalComments条评论',
-                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                        color: palette.textHint,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall!.copyWith(color: palette.textHint),
                     ),
                   ),
                 ),
@@ -696,9 +712,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                     alignment: Alignment.centerLeft,
                     child: Text(
                       _isLoadingComments ? '加载中...' : '查看更多评论',
-                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                        color: palette.link,
-                      ),
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodySmall!.copyWith(color: palette.link),
                     ),
                   ),
                 ),
@@ -714,6 +730,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
     if (_isLoadingComments || post.commentList.length >= post.commentCount) {
       return;
     }
+    final seq = ++_commentRequestSeq;
     setState(() => _isLoadingComments = true);
     try {
       final page = _commentPage + 1;
@@ -722,22 +739,20 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
         page: page,
         pageSize: 50,
       );
-      if (!mounted) return;
+      if (!mounted || seq != _commentRequestSeq) return;
       final existingIds = post.commentList.map((c) => c.id).toSet();
-      final older = List<MomentsCommentItem>.from(res.list)
-          .where((c) => !existingIds.contains(c.id))
-          .toList();
+      final older = List<MomentsCommentItem>.from(
+        res.list,
+      ).where((c) => !existingIds.contains(c.id)).toList();
       setState(() {
         _commentPage = page;
-        if (res.total > 0) {
-          post.commentCount = res.total;
-        }
+        post.commentCount = res.total;
         post.commentList.insertAll(0, older.reversed.toList());
       });
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      if (mounted) {
+      if (mounted && seq == _commentRequestSeq) {
         setState(() => _isLoadingComments = false);
       }
     }
@@ -797,12 +812,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
       padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 14.h),
       decoration: BoxDecoration(
         color: palette.surface,
-        border: Border(
-          bottom: BorderSide(
-            color: palette.divider,
-            width: 0.5,
-          ),
-        ),
+        border: Border(bottom: BorderSide(color: palette.divider, width: 0.5)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -846,9 +856,9 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                         alignment: Alignment.centerLeft,
                         child: Text(
                           contactName,
-                          style: Theme.of(context).textTheme.titleSmall!.copyWith(
-                            color: palette.link,
-                          ),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.titleSmall!.copyWith(color: palette.link),
                         ),
                       ),
                     ),
@@ -911,9 +921,10 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                                 child: Center(
                                   child: Text(
                                     '赞 · 评论',
-                                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                                      color: palette.link,
-                                    ),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall!
+                                        .copyWith(color: palette.link),
                                   ),
                                 ),
                               ),

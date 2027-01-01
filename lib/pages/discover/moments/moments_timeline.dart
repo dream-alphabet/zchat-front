@@ -95,8 +95,9 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
   // 是否允许修改背景（首页或自己的朋友圈）
   bool get _canEditBackground => widget.isMain || _isSelf;
 
-  String get _targetUserId =>
-      widget.userId.isEmpty ? (_userController.userInfo.value?.userId ?? '-1') : widget.userId;
+  String get _targetUserId => widget.userId.isEmpty
+      ? (_userController.userInfo.value?.userId ?? '-1')
+      : widget.userId;
 
   @override
   void initState() {
@@ -139,7 +140,7 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
         _posts.clear();
         _posts.addAll(List<MomentsPostItem>.from(res.list));
         _page = 1;
-        _hasMore = _page < res.pages;
+        _hasMore = res.hasMore ?? (_page < res.pages);
         _loadFailed = false;
         _loadMoreFailed = false;
       });
@@ -172,11 +173,12 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
         // 刷新期间有新动态时 offset 分页会整体下移，追加时按 postId 去重
         final existingIds = _posts.map((post) => post.postId).toSet();
         _posts.addAll(
-          List<MomentsPostItem>.from(res.list)
-              .where((post) => !existingIds.contains(post.postId)),
+          List<MomentsPostItem>.from(
+            res.list,
+          ).where((post) => !existingIds.contains(post.postId)),
         );
         _page++;
-        _hasMore = _page < res.pages;
+        _hasMore = res.hasMore ?? (_page < res.pages);
       });
     } catch (_) {
       // request.dart handles toast
@@ -210,12 +212,12 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
     final VoidCallback? onCoverTap = _isUpdatingBackground
         ? null
         : (_hasBackground
-            ? _previewBackground
-            : (_canEditBackground ? _showBackgroundSheet : null));
+              ? _previewBackground
+              : (_canEditBackground ? _showBackgroundSheet : null));
     final VoidCallback? onCoverLongPress =
         _canEditBackground && !_isUpdatingBackground
-            ? _showBackgroundSheet
-            : null;
+        ? _showBackgroundSheet
+        : null;
     return Stack(
       clipBehavior: .none,
       children: [
@@ -275,11 +277,7 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
         ),
         // 头像 + 昵称整体落在封面右下角：头像不再被下一条动态裁切，
         // 主朋友圈页点整块（含头像）进入「我的朋友圈」，不再只认昵称文字
-        Positioned(
-          right: 10.w,
-          bottom: 8.h,
-          child: _buildCoverIdentity(),
-        ),
+        Positioned(right: 10.w, bottom: 8.h, child: _buildCoverIdentity()),
       ],
     );
   }
@@ -294,11 +292,7 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
           child: _buildCoverNickname(),
         ),
         SizedBox(width: 8.w),
-        ContactAvatar(
-          contactId: _targetUserId,
-          size: 60,
-          shape: .rectangle,
-        ),
+        ContactAvatar(contactId: _targetUserId, size: 60, shape: .rectangle),
       ],
     );
     if (!widget.isMain) return identity;
@@ -357,9 +351,8 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
                       errorBuilder: (_, _, _) => Center(
                         child: Text(
                           '图片加载失败，点击返回',
-                          style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                            color: AppColors.onMedia,
-                          ),
+                          style: Theme.of(context).textTheme.bodySmall!
+                              .copyWith(color: AppColors.onMedia),
                         ),
                       ),
                       minScale: PhotoViewComputedScale.contained,
@@ -456,7 +449,10 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () async {
-                    await Navigator.pushNamed(context, RoutePath.momentsPublish);
+                    await Navigator.pushNamed(
+                      context,
+                      RoutePath.momentsPublish,
+                    );
                     if (mounted) _loadData();
                   },
                   child: SizedBox(
@@ -570,9 +566,9 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
           alignment: .center,
           child: Text(
             '加载失败，点击重试',
-            style: Theme.of(context).textTheme.bodySmall!.copyWith(
-              color: AppPalette.of(context).link,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall!.copyWith(color: AppPalette.of(context).link),
           ),
         ),
       );
@@ -616,7 +612,11 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
       child: Column(
         spacing: 12.h,
         children: [
-          Icon(Icons.photo_camera, size: 60.w, color: AppPalette.of(context).textSecondary),
+          Icon(
+            Icons.photo_camera,
+            size: 60.w,
+            color: AppPalette.of(context).textSecondary,
+          ),
           Text(
             emptyText,
             style: Theme.of(context).textTheme.bodySmall!.copyWith(
@@ -629,7 +629,9 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
               width: 160.w,
               height: 48,
               onPressed: () {
-                Navigator.pushNamed(context, RoutePath.momentsPublish).then((_) {
+                Navigator.pushNamed(context, RoutePath.momentsPublish).then((
+                  _,
+                ) {
                   if (mounted) _loadData();
                 });
               },

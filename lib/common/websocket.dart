@@ -33,8 +33,9 @@ enum SocketStatus {
 }
 
 // 全局可监听的 Socket 状态：离线横幅、帮助页使用；初始置为连接中，避免启动即闪横幅
-final ValueNotifier<SocketStatus> socketStatusNotifier =
-    ValueNotifier(SocketStatus.socketStatusConnecting);
+final ValueNotifier<SocketStatus> socketStatusNotifier = ValueNotifier(
+  SocketStatus.socketStatusConnecting,
+);
 
 // websocket连接地址
 const websocketUrl = GlobalConstants.wsUrl;
@@ -61,12 +62,15 @@ class WebSocketUtility {
   }
 
   WebSocketChannel? _webSocket; // WebSocket
+  String? _socketToken; // 当前连接绑定的登录凭证，4001 清理时只清这一个
+  bool _handlingUnauthorizedClose = false;
   StreamSubscription<dynamic>? _subscription; // 当前连接的消息订阅
   SocketStatus _socketStatus = SocketStatus.socketStatusClosed;
   void _setStatus(SocketStatus status) {
     _socketStatus = status;
     socketStatusNotifier.value = status;
   }
+
   Timer? _heartBeat; // 心跳定时器
   final int _heartInterval = 5 * 1000; // 心跳间隔
   // 用单调时钟记录最近一次收到服务端帧的时间（含心跳回执），避免用户改系统时间误触发重连
@@ -103,6 +107,7 @@ class WebSocketUtility {
     _setStatus(SocketStatus.socketStatusConnecting);
 
     final url = websocketUrl;
+    _socketToken = token;
 
     try {
       // token 放请求头，避免出现在 URL 与访问日志里
@@ -167,17 +172,24 @@ class WebSocketUtility {
 
   // 4001 表示登录态被服务端撤销（别处登录/退出/token失效）：清理本地登录态并回登录页
   Future<void> _handleUnauthorizedClose() async {
+    if (_handlingUnauthorizedClose) return;
+    _handlingUnauthorizedClose = true;
     _setStatus(SocketStatus.socketStatusClosed);
     destroyHeartBeat();
+    final failedToken = _socketToken ?? tokenManager.getToken();
     final hadToken = tokenManager.getToken().isNotEmpty;
-    await clearLocalSession();
-    // 主动退出流程已清理 token 并负责跳转时，这里不重复 push 登录页
-    if (!hadToken) {
-      return;
-    }
-    final navigator = globalNavigatorKey.currentState;
-    if (navigator != null) {
-      navigator.pushNamedAndRemoveUntil(RoutePath.login, (_) => false);
+    try {
+      await clearLocalSessionIfMatches(failedToken);
+      // 主动退出或期间已登录新账号时不重复跳转
+      if (!hadToken || tokenManager.getToken().isNotEmpty) {
+        return;
+      }
+      final navigator = globalNavigatorKey.currentState;
+      if (navigator != null) {
+        navigator.pushNamedAndRemoveUntil(RoutePath.login, (_) => false);
+      }
+    } finally {
+      _handlingUnauthorizedClose = false;
     }
   }
 
@@ -262,6 +274,7 @@ class WebSocketUtility {
     // 关闭连接
     _webSocket?.sink.close();
     _webSocket = null;
+    _socketToken = null;
 
     _setStatus(SocketStatus.socketStatusClosed);
   }
@@ -303,14 +316,46 @@ class WebSocketUtility {
 final _utility = WebSocketUtility();
 
 // 处理聊天消息
-void _handleChatMsg(dynamic msg) {
+void _handleChatMsg(
+  dynamic msg, {
+  Map<String, int>? syncCoveredThrough,
+  Map<String, int>? frameReadEpochs,
+  Set<String>? clearedReadSessions,
+}) {
   // 聊天消息本体
   final message = ChatMessageRes.fromJson(msg);
   // 消息store
   final messageStore = Get.find<MessageController>();
   // 会话store
   final sessionStore = Get.find<ChatSessionStore>();
-  messageStore.noteSessionMessage(message.sessionId, message.messageId);
+  final readClearedDuringSync =
+      clearedReadSessions?.contains(message.sessionId) ?? false;
+  final arrivedBeforeReadClear =
+      readClearedDuringSync &&
+      (frameReadEpochs?[message.sessionId] ?? 0) !=
+          (messageStore.sessionReadEpochs[message.sessionId] ?? 0);
+  final coveredThrough = readClearedDuringSync
+      ? null
+      : syncCoveredThrough?[message.sessionId] ??
+            (_unreadWatermarkToken == tokenManager.getToken()
+                ? _unreadSyncWatermarks[message.sessionId]
+                : null);
+  final bool isNewMessage;
+  if (arrivedBeforeReadClear) {
+    // 帧在用户清未读前到达但一直缓冲，回放时按已读处理，不能计未读
+    messageStore.noteSessionMessage(message.sessionId, message.messageId);
+    isNewMessage = false;
+  } else if (coveredThrough != null && message.messageId <= coveredThrough) {
+    // 同步结果已统计过该会话到这个 id 的消息，回放时只推进游标不再加未读
+    messageStore.noteSessionMessage(message.sessionId, message.messageId);
+    isNewMessage = false;
+  } else {
+    // 实时消息按精确 id 去重，乱序到达的不同 id 仍需计数
+    isNewMessage = messageStore.consumeLiveSessionMessage(
+      message.sessionId,
+      message.messageId,
+    );
+  }
   // 用户store
   final userController = Get.find<UserController>();
   // 联系人store
@@ -345,35 +390,39 @@ void _handleChatMsg(dynamic msg) {
           : message.sendUserId;
       // 根据发送方的contactId获取备注
       final contact = userContactController.getUserContact(contactId ?? '');
-      // 新增未读数量
-      messageStore.addSessionUnreadCount(sessionId);
-      // 消息免打扰的会话不弹提示（未读数量正常增加）
-      final isDisturb = contact?.disturb == DisturbStatusEnum.open;
-      if (!isDisturb) {
-        // 展示消息提示
-        MessageUtils.show(
-          contactId: contactId ?? '',
-          contactName: contact?.contactName ?? '...',
-          msg: messageContent,
-          sendTime: message.sendTime,
-          onTap: () {
-            // 跳转到聊天消息页面
-            navigateToPage(
-              RoutePath.chatMessage,
-              arguments: {
-                'contactId': contactId,
-                'contactType': contactType,
-                'sessionId': sessionId,
-              },
-            );
-          },
-        );
+      // 未读同步已经统计过的消息或重复推送不能再加一次未读/提示
+      if (isNewMessage) {
+        messageStore.addSessionUnreadCount(sessionId);
+        // 消息免打扰的会话不弹提示（未读数量正常增加）
+        final isDisturb = contact?.disturb == DisturbStatusEnum.open;
+        if (!isDisturb) {
+          // 展示消息提示
+          MessageUtils.show(
+            contactId: contactId ?? '',
+            contactName: contact?.contactName ?? '...',
+            msg: messageContent,
+            sendTime: message.sendTime,
+            onTap: () {
+              // 跳转到聊天消息页面
+              navigateToPage(
+                RoutePath.chatMessage,
+                arguments: {
+                  'contactId': contactId,
+                  'contactType': contactType,
+                  'sessionId': sessionId,
+                },
+              );
+            },
+          );
+        }
       }
     } else if (message.sessionId == activeSessionId &&
         !activeSessionAtLatest &&
         message.sendUserId != userController.userInfo.value?.userId) {
       // 当前聊天页停在历史消息或搜索定位页时，新消息仍未读
-      messageStore.addSessionUnreadCount(sessionId);
+      if (isNewMessage) {
+        messageStore.addSessionUnreadCount(sessionId);
+      }
     }
     // 更新会话的lastMessage和lastReceiveTime
     sessionStore.updateLastMessage(sessionId, messageContent, message.sendTime);
@@ -430,14 +479,42 @@ void _handleChatMsg(dynamic msg) {
 }
 
 // 处理联系人申请
-void _handleContactApply(dynamic msg) {
+void _handleContactApply(
+  dynamic msg, {
+  int? syncLastApplyId,
+  Map<String, int>? frameReadEpochs,
+  Set<String>? clearedReadSessions,
+}) {
   // 联系人申请
   final apply = ContactApplyRes.fromJson(msg);
   // 消息store
   final messageStore = Get.find<MessageController>();
-  messageStore.noteContactApplyId(apply.applyId);
-  // 如果不在联系人申请页面，不需要发送eventBus(因为也收不到)，消息提示即可
-  if (activeSessionId != UnreadType.contactApply) {
+  final bool isNewApply;
+  final readClearedDuringSync =
+      clearedReadSessions?.contains(UnreadType.contactApply) ?? false;
+  final arrivedBeforeReadClear =
+      readClearedDuringSync &&
+      (frameReadEpochs?[UnreadType.contactApply] ?? 0) !=
+          (messageStore.sessionReadEpochs[UnreadType.contactApply] ?? 0);
+  final watermark = readClearedDuringSync
+      ? null
+      : syncLastApplyId ??
+            (_unreadWatermarkToken == tokenManager.getToken()
+                ? _unreadApplyWatermark
+                : null);
+  if (arrivedBeforeReadClear) {
+    messageStore.noteContactApplyId(apply.applyId);
+    isNewApply = false;
+  } else if (watermark != null && apply.applyId <= watermark) {
+    messageStore.noteContactApplyId(apply.applyId);
+    isNewApply = false;
+  } else {
+    isNewApply = messageStore.consumeLiveContactApply(apply.applyId);
+  }
+  // 页面被详情页盖住但仍挂载时也要更新列表，避免返回后看不到新申请
+  eventBus.fire(ServerMsgEvent(type: ServerMsgType.contactApply, msg: apply));
+  // 如果不在联系人申请页面，消息提示并计未读
+  if (activeSessionId != UnreadType.contactApply && isNewApply) {
     MessageUtils.show(
       msg: apply.applyInfo,
       contactId: apply.applyUserId,
@@ -450,8 +527,6 @@ void _handleContactApply(dynamic msg) {
     );
     // 新增联系人申请未读数量
     messageStore.addUnreadCount(UnreadType.contactApply);
-  } else {
-    eventBus.fire(ServerMsgEvent(type: ServerMsgType.contactApply, msg: apply));
   }
 }
 
@@ -486,12 +561,14 @@ void _handleRecallMessage(dynamic msg) {
   // 当前时间
   final now = DateTime.now().millisecondsSinceEpoch;
   // 只有撤回的是会话最新一条（或本地没有更新的消息记录）时才更新会话摘要，避免历史消息撤回把会话顶到最前
-  final sessionIndex =
-      sessionStore.sessionList.indexWhere((s) => s.sessionId == sessionId);
+  final sessionIndex = sessionStore.sessionList.indexWhere(
+    (s) => s.sessionId == sessionId,
+  );
   final session = sessionIndex == -1
       ? null
       : sessionStore.sessionList[sessionIndex];
-  final isLatest = session == null ||
+  final isLatest =
+      session == null ||
       session.lastReceiveTime == null ||
       message.sendTime >= session.lastReceiveTime!;
   // 如果用户在聊天消息页面
@@ -567,10 +644,9 @@ void _handleUpdateGroup(dynamic msg) {
   final groupId = msg['groupId'];
   final sessionId = msg['sessionId'];
   final groupName = (msg['groupName'] as String?) ?? '';
-  final messageList =
-      ((msg['messageList'] as List?) ?? const [])
-          .map((msg) => ChatMessageRes.fromJson(msg))
-          .toList();
+  final messageList = ((msg['messageList'] as List?) ?? const [])
+      .map((msg) => ChatMessageRes.fromJson(msg))
+      .toList();
   // 更新了群名称
   if (groupName.isNotEmpty) {
     contactStore.updateGroupName(groupId, groupName);
@@ -595,14 +671,27 @@ void _handleProfileUpdate(dynamic msg) {
   }
   AvatarGlobal.refresh(userId);
   MomentsBackgroundVersion.refresh(userId);
-  eventBus.fire(
-    ServerMsgEvent(type: ServerMsgType.profileUpdate, msg: userId),
-  );
+  eventBus.fire(ServerMsgEvent(type: ServerMsgType.profileUpdate, msg: userId));
 }
 
 // 通话页尚未订阅时的 RTC 信令缓存
 bool _rtcListenerActive = false;
 final List<ChatMessageRes> _pendingRtcSignals = [];
+// 未读同步请求在途时先缓存实时帧，同步结果落地后再回放，避免同一消息被同步和推送各计一次
+// 记录当前缓冲所属账号 token，切号时旧同步的 finally 不能清掉新账号的缓冲
+String? _unreadSyncBufferToken;
+final List<_BufferedServerMsg> _unreadSyncBufferedMessages = [];
+// 最近一次未读同步已统计到的最大消息/申请 id，同步结束后迟到的旧帧仍按水位抑制未读
+String? _unreadWatermarkToken;
+final Map<String, int> _unreadSyncWatermarks = {};
+int? _unreadApplyWatermark;
+
+class _BufferedServerMsg {
+  final dynamic msg;
+  final Map<String, int> readEpochs;
+
+  const _BufferedServerMsg(this.msg, this.readEpochs);
+}
 
 // 通话页订阅/退订信令时调用；退订时清空缓存避免残留信令影响下一次通话
 void setRtcListenerActive(bool active) {
@@ -692,9 +781,11 @@ Future<void> _doSyncAppData() async {
   bool authUnchanged() => tokenManager.getToken() == syncToken;
   var ok = true;
   if (Get.isRegistered<UserController>()) {
-    await Get.find<UserController>().getUserInfo(expectedToken: syncToken).catchError((_) {
-      ok = false;
-    });
+    await Get.find<UserController>()
+        .getUserInfo(expectedToken: syncToken)
+        .catchError((_) {
+          ok = false;
+        });
     if (!authUnchanged()) return;
   }
   // 拉取联系人/群/会话期间若有推送改动了名单，整表响应可能是旧数据，重拉一次避免覆盖掉新变更
@@ -712,9 +803,11 @@ Future<void> _doSyncAppData() async {
       if (!authUnchanged()) return;
     }
     if (Get.isRegistered<ChatSessionStore>()) {
-      await Get.find<ChatSessionStore>().getSessionList(expectedToken: syncToken).catchError((_) {
-        ok = false;
-      });
+      await Get.find<ChatSessionStore>()
+          .getSessionList(expectedToken: syncToken)
+          .catchError((_) {
+            ok = false;
+          });
       if (!authUnchanged()) return;
     }
     if (epoch == _rosterEpoch) {
@@ -727,6 +820,11 @@ Future<void> _doSyncAppData() async {
     final messageStore = Get.find<MessageController>();
     final requestReadEpochs = messageStore.sessionReadEpochs;
     final requestAuthGeneration = messageStore.authGeneration;
+    _unreadSyncBufferToken = syncToken;
+    _unreadSyncBufferedMessages.clear();
+    var buffered = const <_BufferedServerMsg>[];
+    var coveredThrough = const <String, int>{};
+    int? syncedApplyId;
     try {
       final items = await syncUnreadCountsApi(
         messageStore.seenMessageIds,
@@ -735,10 +833,68 @@ Future<void> _doSyncAppData() async {
       if (authUnchanged() &&
           messageStore.authGeneration == requestAuthGeneration) {
         messageStore.applyUnreadSync(items, requestReadEpochs);
+        if (_unreadWatermarkToken != syncToken) {
+          _unreadWatermarkToken = syncToken;
+          _unreadSyncWatermarks.clear();
+          _unreadApplyWatermark = null;
+        }
+        final covered = <String, int>{};
+        for (final raw in items) {
+          if (raw is! Map) continue;
+          final sessionId = raw['sessionId'];
+          final lastId = (raw['lastMessageId'] as num?)?.toInt();
+          if (sessionId is! String || lastId == null || lastId <= 0) continue;
+          // 同步期间用户清过未读，这笔计数已被 applyUnreadSync 跳过，也不能写入水位
+          if ((requestReadEpochs[sessionId] ?? 0) !=
+              (messageStore.sessionReadEpochs[sessionId] ?? 0)) {
+            continue;
+          }
+          if (sessionId == UnreadType.contactApply) {
+            syncedApplyId = lastId;
+            if (lastId > (_unreadApplyWatermark ?? 0)) {
+              _unreadApplyWatermark = lastId;
+            }
+          } else {
+            covered[sessionId] = lastId;
+            if (lastId > (_unreadSyncWatermarks[sessionId] ?? 0)) {
+              _unreadSyncWatermarks[sessionId] = lastId;
+            }
+          }
+        }
+        coveredThrough = covered;
       }
     } catch (_) {
-      if (!authUnchanged()) return;
-      ok = false;
+      if (authUnchanged()) {
+        ok = false;
+      }
+    } finally {
+      // 切号后新账号同步可能已接管缓冲，旧同步只清理自己持有的那份
+      if (_unreadSyncBufferToken == syncToken) {
+        _unreadSyncBufferToken = null;
+        buffered = List<_BufferedServerMsg>.of(_unreadSyncBufferedMessages);
+        _unreadSyncBufferedMessages.clear();
+      }
+    }
+    if (authUnchanged() &&
+        messageStore.authGeneration == requestAuthGeneration) {
+      final currentReadEpochs = messageStore.sessionReadEpochs;
+      final clearedReadSessions = <String>{
+        for (final key in {
+          ...requestReadEpochs.keys,
+          ...currentReadEpochs.keys,
+        })
+          if ((requestReadEpochs[key] ?? 0) != (currentReadEpochs[key] ?? 0))
+            key,
+      };
+      for (final item in buffered) {
+        handleServerMsg(
+          item.msg,
+          syncCoveredThrough: coveredThrough,
+          syncLastApplyId: syncedApplyId,
+          frameReadEpochs: item.readEpochs,
+          clearedReadSessions: clearedReadSessions,
+        );
+      }
     }
   }
   if (authUnchanged()) {
@@ -762,7 +918,23 @@ void _handleDeleteContact(dynamic msg) {
 }
 
 // 处理服务器推送的消息
-void handleServerMsg(dynamic msg) {
+void handleServerMsg(
+  dynamic msg, {
+  Map<String, int>? syncCoveredThrough,
+  int? syncLastApplyId,
+  Map<String, int>? frameReadEpochs,
+  Set<String>? clearedReadSessions,
+}) {
+  final bufferToken = _unreadSyncBufferToken;
+  if (bufferToken != null && bufferToken == tokenManager.getToken()) {
+    if (msg != 'heartbeat') {
+      final epochs = Get.isRegistered<MessageController>()
+          ? Get.find<MessageController>().sessionReadEpochs
+          : const <String, int>{};
+      _unreadSyncBufferedMessages.add(_BufferedServerMsg(msg, epochs));
+    }
+    return;
+  }
   // 服务端心跳回执不是 JSON，也不能让坏包打断整个监听
   if (msg == 'heartbeat') {
     return;
@@ -771,10 +943,20 @@ void handleServerMsg(dynamic msg) {
     final serverMsg = ServerMsgEvent.fromJson(jsonDecode(msg));
     // 聊天消息
     if (serverMsg.type == ServerMsgType.chat) {
-      _handleChatMsg(serverMsg.msg);
+      _handleChatMsg(
+        serverMsg.msg,
+        syncCoveredThrough: syncCoveredThrough,
+        frameReadEpochs: frameReadEpochs,
+        clearedReadSessions: clearedReadSessions,
+      );
     } else if (serverMsg.type == ServerMsgType.contactApply) {
       // 联系人申请
-      _handleContactApply(serverMsg.msg);
+      _handleContactApply(
+        serverMsg.msg,
+        syncLastApplyId: syncLastApplyId,
+        frameReadEpochs: frameReadEpochs,
+        clearedReadSessions: clearedReadSessions,
+      );
     } else if (serverMsg.type == ServerMsgType.addContact) {
       // 新增联系人
       _handleAddContact(serverMsg.msg);
@@ -860,12 +1042,17 @@ void initWebSocket() {
       print('$websocketUrl连接成功...');
       if (_firstOpenHandled) {
         // 重连：先同步列表和游标未读，再通知聊天页补拉并刷新头像/背景版本
-        unawaited(syncAppData().whenComplete(() {
-          eventBus.fire(
-            ServerMsgEvent<dynamic>(type: ServerMsgType.reconnected, msg: null),
-          );
-          _refreshKnownProfiles();
-        }));
+        unawaited(
+          syncAppData().whenComplete(() {
+            eventBus.fire(
+              ServerMsgEvent<dynamic>(
+                type: ServerMsgType.reconnected,
+                msg: null,
+              ),
+            );
+            _refreshKnownProfiles();
+          }),
+        );
         return;
       }
       _firstOpenHandled = true;
@@ -925,7 +1112,9 @@ void removeActiveSession() {
 Future<void> _sessionClearChain = Future.value();
 
 Future<void> _enqueueSessionClear(Future<void> Function() action) {
-  _sessionClearChain = _sessionClearChain.catchError((_) {}).then((_) => action());
+  _sessionClearChain = _sessionClearChain
+      .catchError((_) {})
+      .then((_) => action());
   return _sessionClearChain;
 }
 
@@ -958,6 +1147,11 @@ void _clearLocalMemory() {
   // 清理通话信令缓存，避免旧账号的信令残留到新账号
   _pendingRtcSignals.clear();
   _rtcListenerActive = false;
+  _unreadSyncBufferToken = null;
+  _unreadSyncBufferedMessages.clear();
+  _unreadWatermarkToken = null;
+  _unreadSyncWatermarks.clear();
+  _unreadApplyWatermark = null;
   _runSafely(() {
     if (Get.isRegistered<MessageController>()) {
       Get.find<MessageController>().resetForLogout();

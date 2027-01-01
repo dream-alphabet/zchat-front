@@ -43,27 +43,28 @@ ResponseBody _ok(Object? data) {
 }
 
 Map<String, dynamic> _postJson(int postId) => {
-      'postId': postId,
-      'userId': 'u2',
-      'nickname': 'friend',
-      'content': 'hello',
-      'visibleType': 0,
-      'createTime': '2026-01-01T00:00:00',
-      'liked': false,
-      'mediaList': [],
-      'likeList': [],
-      'commentList': [],
-      'likeCount': 0,
-      'commentCount': 0,
-    };
+  'postId': postId,
+  'userId': 'u2',
+  'nickname': 'friend',
+  'content': 'hello',
+  'visibleType': 0,
+  'createTime': '2026-01-01T00:00:00',
+  'liked': false,
+  'mediaList': [],
+  'likeList': [],
+  'commentList': [],
+  'likeCount': 0,
+  'commentCount': 0,
+};
 
 void _mockPathProvider() {
   const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(
-    pathChannel,
-    (call) async => Directory.systemTemp.createTempSync('zchat_moments_test_').path,
-  );
+        pathChannel,
+        (call) async =>
+            Directory.systemTemp.createTempSync('zchat_moments_test_').path,
+      );
   const recordChannel = MethodChannel('com.llfbandit.record/messages');
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(recordChannel, (call) async => null);
@@ -88,19 +89,25 @@ void main() {
         final page = options.queryParameters['page'] as int? ?? 1;
         if (page == 1) {
           pageOneCalls++;
-          return Future.value(_ok({
-            'pages': pageOneCalls == 1 ? 2 : 1,
-            'total': 4,
-            'list': [for (var i = 1; i <= 4; i++) _postJson(i)],
-          }));
+          return Future.value(
+            _ok({
+              // 故意让 pages 表示还有更多，验证前端优先使用 hasMore
+              'pages': 5,
+              'hasMore': pageOneCalls == 1,
+              'total': 4,
+              'list': [for (var i = 1; i <= 4; i++) _postJson(i)],
+            }),
+          );
         }
-        return Future.value(ResponseBody.fromString(
-          jsonEncode({'code': 500, 'msg': 'server error'}),
-          500,
-          headers: {
-            Headers.contentTypeHeader: ['application/json; charset=utf-8'],
-          },
-        ));
+        return Future.value(
+          ResponseBody.fromString(
+            jsonEncode({'code': 500, 'msg': 'server error'}),
+            500,
+            headers: {
+              Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+            },
+          ),
+        );
       }
       return Future.value(_ok(null));
     };
@@ -114,17 +121,19 @@ void main() {
     });
     Get.put(UserController());
     Get.put(UserContactController());
-    await tester.pumpWidget(ScreenUtilInit(
-      designSize: const Size(360, 640),
-      builder: (context, _) => MaterialApp(
-        theme: buildLightTheme(),
-        home: const MomentsTimelinePage(
-          userId: 'u1',
-          nickname: 'tester',
-          isMain: true,
+    await tester.pumpWidget(
+      ScreenUtilInit(
+        designSize: const Size(360, 640),
+        builder: (context, _) => MaterialApp(
+          theme: buildLightTheme(),
+          home: const MomentsTimelinePage(
+            userId: 'u1',
+            nickname: 'tester',
+            isMain: true,
+          ),
         ),
       ),
-    ));
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('hello'), findsWidgets);
@@ -147,9 +156,6 @@ void main() {
     );
     await tester.pump();
     expect(find.text('没有更多了'), findsOneWidget);
-    expect(
-      find.text('加载失败，点击重试', skipOffstage: false),
-      findsNothing,
-    );
+    expect(find.text('加载失败，点击重试', skipOffstage: false), findsNothing);
   });
 }

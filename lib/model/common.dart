@@ -14,12 +14,22 @@ class Result {
 class PageRes {
   int pages;
   int total;
+  bool? hasMore;
   List<dynamic> list;
 
-  PageRes({required this.pages, required this.total, required this.list});
+  PageRes({
+    required this.pages,
+    required this.total,
+    required this.list,
+    this.hasMore,
+  });
 
-  factory PageRes.fromJson(Map<String, dynamic> json) =>
-      PageRes(pages: json['pages'], total: json['total'], list: json['list']);
+  factory PageRes.fromJson(Map<String, dynamic> json) => PageRes(
+    pages: json['pages'],
+    total: json['total'],
+    list: json['list'],
+    hasMore: json['hasMore'] as bool?,
+  );
 }
 
 // 二维码类型

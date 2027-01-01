@@ -1433,53 +1433,64 @@ class _ChatMessageState extends State<ChatMessage> {
     final palette = AppPalette.of(context);
     // 多选模式勾选框(只有可勾选的消息才显示)
     final showCheckbox = widget.multiSelectMode && widget.onSelectTap != null;
+    final content = Container(
+      constraints: BoxConstraints(maxWidth: 250.w),
+      child: _buildMsgContent(),
+    );
+    // 头像(多选模式屏蔽点击)
+    final avatar = IgnorePointer(
+      ignoring: widget.multiSelectMode,
+      child: _buildAvatar(),
+    );
     return Row(
       mainAxisAlignment: _isSelf
-          ? MainAxisAlignment.end
+          ? (showCheckbox ? MainAxisAlignment.start : MainAxisAlignment.end)
           : MainAxisAlignment.start,
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 8.w,
       children: _isSelf
           ? [
-              Container(
-                constraints: BoxConstraints(maxWidth: 250.w),
-                child: _buildMsgContent(),
-              ),
-              // 头像(多选模式屏蔽点击)
-              IgnorePointer(
-                ignoring: widget.multiSelectMode,
-                child: _buildAvatar(),
-              ),
-              // 多选勾选框(最外侧)
+              // 多选勾选框统一最左侧，自己的消息也要和对方消息一样
               if (showCheckbox) _buildSelectCheckbox(),
+              if (showCheckbox)
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 8.w,
+                    children: [
+                      Flexible(child: content),
+                      avatar,
+                    ],
+                  ),
+                )
+              else ...[
+                Flexible(child: content),
+                avatar,
+              ],
             ]
           : [
               // 多选勾选框(最外侧)
               if (showCheckbox) _buildSelectCheckbox(),
-              // 头像(多选模式屏蔽点击)
-              IgnorePointer(
-                ignoring: widget.multiSelectMode,
-                child: _buildAvatar(),
-              ),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4.h,
-                children: [
-                  if (widget.message.contactType == UserContactTypeEnum.group)
-                    Padding(
-                      padding: .only(left: 6.w),
-                      child: Text(
-                        widget.message.sendUserNickname ?? '',
-                        style: Theme.of(context).textTheme.labelMedium!.copyWith(
-                          color: palette.textSecondary,
+              avatar,
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4.h,
+                  children: [
+                    if (widget.message.contactType ==
+                        UserContactTypeEnum.group)
+                      Padding(
+                        padding: .only(left: 6.w),
+                        child: Text(
+                          widget.message.sendUserNickname ?? '',
+                          style: Theme.of(context).textTheme.labelMedium!
+                              .copyWith(color: palette.textSecondary),
                         ),
                       ),
-                    ),
-                  Container(
-                    constraints: BoxConstraints(maxWidth: 250.w),
-                    child: _buildMsgContent(),
-                  ),
-                ],
+                    content,
+                  ],
+                ),
               ),
             ],
     );

@@ -40,6 +40,7 @@ Future<PageRes> getTimelineApi({required int page, int pageSize = 10}) async {
     pages: pageRes.pages,
     total: pageRes.total,
     list: pageRes.list.map((e) => MomentsPostItem.fromJson(e)).toList(),
+    hasMore: pageRes.hasMore,
   );
 }
 
@@ -106,6 +107,7 @@ Future<PageRes> getUserTimelineApi({
     pages: pageRes.pages,
     total: pageRes.total,
     list: pageRes.list.map((e) => MomentsPostItem.fromJson(e)).toList(),
+    hasMore: pageRes.hasMore,
   );
 }
 

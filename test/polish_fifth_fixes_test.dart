@@ -7,6 +7,7 @@ import 'package:zchat/model/chat.dart';
 import 'package:zchat/model/enums/chat.dart';
 import 'package:zchat/pages/chat/widgets/chat_message.dart';
 import 'package:zchat/pages/discover/moments/moments_timeline.dart';
+import 'package:zchat/model/user.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/theme/app_theme.dart';
 import 'package:zchat/widgets/header_save_button.dart';
@@ -180,6 +181,68 @@ void main() {
       tester.getSemantics(checkbox),
       containsSemantics(label: '消息：你好', isSelected: true),
     );
+    handle.dispose();
+  });
+
+  testWidgets('多选模式下自己的消息勾选框也在最左侧', (tester) async {
+    Get.testMode = true;
+    final userController = Get.put(UserController());
+    userController.userInfo.value = UserInfo(
+      userId: 'u1',
+      email: 'me@test.local',
+      nickname: 'me',
+      joinType: 1,
+      gender: null,
+      personDesc: null,
+      createTime: 1,
+      lastLoginTime: null,
+      lastOffTime: null,
+    );
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    final handle = tester.ensureSemantics();
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      Get.reset();
+    });
+
+    final msg = ChatMessageRes(
+      messageId: 1,
+      sessionId: 's1',
+      messageType: MessageTypeEnum.text.type,
+      messageContent: '我的消息' * 20,
+      sendUserId: 'u1',
+      sendUserNickname: 'me',
+      sendTime: DateTime.now().millisecondsSinceEpoch,
+      contactId: 'c1',
+      contactName: '小明',
+      contactType: 0,
+      fileId: null,
+      fileName: null,
+      fileType: null,
+      fileSize: null,
+      status: MessageStatusEnum.sent.status,
+      data: null,
+    );
+    await tester.pumpWidget(
+      _app(
+        ChatMessage(
+          message: msg,
+          onShareMessage: (_, _) {},
+          onVideoOrVoiceCall: (_) {},
+          multiSelectMode: true,
+          selected: false,
+          onSelectTap: () {},
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final checkbox = find.bySemanticsLabel(RegExp('^消息：'));
+    expect(checkbox, findsOneWidget);
+    // 行内边距约 12，勾选框应在最左侧，而不是跑到气泡右边
+    expect(tester.getTopLeft(checkbox).dx, lessThan(50));
     handle.dispose();
   });
 

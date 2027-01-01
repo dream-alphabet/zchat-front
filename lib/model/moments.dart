@@ -107,6 +107,13 @@ Set<int> collectCommentSubtreeIds(
   return ids;
 }
 
+// 评论接口按最新在前返回，本地展示需要按时间正序
+List<MomentsCommentItem> commentsOldestFirst(
+  Iterable<MomentsCommentItem> newestFirst,
+) {
+  return newestFirst.toList().reversed.toList();
+}
+
 // 朋友圈动态
 class MomentsPostItem {
   int postId;

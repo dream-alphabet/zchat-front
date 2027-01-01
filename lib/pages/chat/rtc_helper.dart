@@ -144,7 +144,12 @@ class RtcHelper {
       pendingCandidates.add(candidate);
       return;
     }
-    await pc?.addCandidate(candidate);
+    try {
+      await pc?.addCandidate(candidate);
+    } catch (_) {
+      // 添加失败时保留候选，等重连重新应答时补加，避免静默丢失
+      pendingCandidates.add(candidate);
+    }
   }
 
   static Future<void> receiveAnswer(
@@ -164,12 +169,17 @@ class RtcHelper {
 
 // ICE 候选批量发送：攒一小批或收集结束后发一次，避免每条候选一次 HTTP 请求
 class IceCandidateBatcher {
-  IceCandidateBatcher(this.contactId);
+  IceCandidateBatcher(
+    this.contactId, {
+    Future<void> Function(String, String, dynamic)? sendSignal,
+  }) : _sendSignal = sendSignal ?? RtcHelper.sendSignal;
 
   final String contactId;
+  final Future<void> Function(String, String, dynamic) _sendSignal;
   final List<Map<String, dynamic>> _pending = [];
   Timer? _timer;
   bool _canceled = false;
+  int _retryCount = 0;
 
   void add(RTCIceCandidate candidate) {
     if (_canceled) return;
@@ -188,8 +198,20 @@ class IceCandidateBatcher {
     final batch = List<Map<String, dynamic>>.of(_pending);
     _pending.clear();
     unawaited(
-      RtcHelper.sendSignal(contactId, RTCSignalEnum.candidates, batch)
-          .catchError((_) {}),
+      _sendSignal(contactId, RTCSignalEnum.candidates, batch).then((_) {
+        _retryCount = 0;
+      }).catchError((_) {
+        if (_canceled) return;
+        // 网络失败时保留批次并退避重试；重复候选对 WebRTC 无害
+        _pending.insertAll(0, batch);
+        if (_timer == null) {
+          final exponent = _retryCount > 4 ? 4 : _retryCount;
+          if (_retryCount < 4) {
+            _retryCount++;
+          }
+          _timer = Timer(Duration(milliseconds: 400 * (1 << exponent)), flush);
+        }
+      }),
     );
   }
 
@@ -199,5 +221,6 @@ class IceCandidateBatcher {
     _timer?.cancel();
     _timer = null;
     _pending.clear();
+    _retryCount = 0;
   }
 }

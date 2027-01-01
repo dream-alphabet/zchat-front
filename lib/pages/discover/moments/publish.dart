@@ -115,22 +115,23 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
       ToastUtils.showGlobalToast(msg: '请选择联系人');
       return;
     }
-    // 校验总大小，避免超过 nginx/后端单请求限制
-    if (_imageList.isNotEmpty) {
-      var totalSize = 0;
-      for (final f in _imageList) {
-        totalSize += await f.length();
-      }
-      if (totalSize > GlobalConstants.uploadMaxSize) {
-        ToastUtils.showGlobalToast(
-          msg: '文件总大小不能超过${GlobalConstants.uploadMaxMB}MB',
-        );
-        return;
-      }
-    }
-    if (!mounted) return;
     setState(() => _isPublishing = true);
+    var published = false;
     try {
+      // 校验总大小，避免超过 nginx/后端单请求限制
+      if (_imageList.isNotEmpty) {
+        var totalSize = 0;
+        for (final f in _imageList) {
+          totalSize += await f.length();
+        }
+        if (totalSize > GlobalConstants.uploadMaxSize) {
+          ToastUtils.showGlobalToast(
+            msg: '文件总大小不能超过${GlobalConstants.uploadMaxMB}MB',
+          );
+          return;
+        }
+      }
+      if (!mounted) return;
       // 构建可见用户JSON
       String? visibleUsers;
       if ((_visibleType == 2 || _visibleType == 3) &&
@@ -150,10 +151,14 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
       );
       if (!mounted) return;
       ToastUtils.showGlobalToast(msg: '发布成功');
+      published = true;
       Navigator.pop(context);
     } catch (_) {
       // request.dart 已处理toast提示
-      if (mounted) setState(() => _isPublishing = false);
+    } finally {
+      if (!published && mounted) {
+        setState(() => _isPublishing = false);
+      }
     }
   }
 
@@ -460,7 +465,11 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
               option['label'],
               () {
                 setState(() {
-                  _visibleType = option['value'];
+                  final nextType = option['value'];
+                  if (_visibleType != nextType) {
+                    _visibleType = nextType;
+                    _visibleUserIds = [];
+                  }
                 });
               },
               subtitle: option['desc'],

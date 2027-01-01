@@ -63,6 +63,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   // 会话id
   String _sessionId = '';
 
+  // sessionId 解析前先缓存实时消息，解析后按会话过滤回放
+  final List<ChatMessageRes> _pendingSessionMessages = [];
+  static const int _maxPendingSessionMessages = 200;
+
   // 消息store
   final _messageStore = Get.find<MessageController>();
 
@@ -104,12 +108,13 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   // 按会话保存未发送草稿（key: chat_draft_<sessionId>）
   final _draftStorage = GetStorage();
   // sessionId 晚到位（如从通讯录进新群）时先用联系人维度暂存，到位后迁移，避免输入/失败消息丢失
-  String get _fallbackDraftKey => 'chat_draft_contact_${_contactType}_$_contactId';
+  String get _fallbackDraftKey =>
+      'chat_draft_contact_${_contactType}_$_contactId';
   String get _draftKey => chatDraftKey(
-        sessionId: _sessionId,
-        contactType: _contactType,
-        contactId: _contactId,
-      );
+    sessionId: _sessionId,
+    contactType: _contactType,
+    contactId: _contactId,
+  );
   // 失败消息的持久化 key，同样以 chat_draft_ 开头，退出登录时统一清理
   String get _failedKey => '${_draftKey}_failed';
   // 输入防抖：停止输入 350ms 后落盘，dispose 前 flush
@@ -282,27 +287,35 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       final content = rawContent;
       final messageType = item['messageType'];
       final data = item['data'];
-      final local = ChatMessageRes.localPending(
-        messageId: _localMessageId--,
-        sessionId: _sessionId,
-        messageType:
-            messageType is int ? messageType : MessageTypeEnum.text.type,
-        messageContent: content,
-        sendUserId: _userController.userInfo.value?.userId,
-        sendUserNickname: _userController.userInfo.value?.nickname,
-        contactId: _contactId,
-        contactType: _contactType,
-        data: data is String ? data : null,
-        fileName: item['fileName'] is String ? item['fileName'] as String : null,
-        fileType: item['fileType'] is int ? item['fileType'] as int : null,
-        fileSize: item['fileSize'] is int ? item['fileSize'] as int : null,
-        localFilePath: item['localFilePath'] is String
-            ? item['localFilePath'] as String
-            : null,
-      )
-        ..clientMsgId = clientMsgId
-        ..localSending = false
-        ..localFailed = true;
+      final local =
+          ChatMessageRes.localPending(
+              messageId: _localMessageId--,
+              sessionId: _sessionId,
+              messageType: messageType is int
+                  ? messageType
+                  : MessageTypeEnum.text.type,
+              messageContent: content,
+              sendUserId: _userController.userInfo.value?.userId,
+              sendUserNickname: _userController.userInfo.value?.nickname,
+              contactId: _contactId,
+              contactType: _contactType,
+              data: data is String ? data : null,
+              fileName: item['fileName'] is String
+                  ? item['fileName'] as String
+                  : null,
+              fileType: item['fileType'] is int
+                  ? item['fileType'] as int
+                  : null,
+              fileSize: item['fileSize'] is int
+                  ? item['fileSize'] as int
+                  : null,
+              localFilePath: item['localFilePath'] is String
+                  ? item['localFilePath'] as String
+                  : null,
+            )
+            ..clientMsgId = clientMsgId
+            ..localSending = false
+            ..localFailed = true;
       restored.add(local);
     }
     if (restored.isNotEmpty) {
@@ -342,6 +355,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
 
   // 消息列表请求序号，旧请求晚到时丢弃，避免与清空重载/定位互相覆盖
   int _msgRequestSeq = 0;
+  // 重连时用户正在看历史，回到最新位置后再补拉最新页，避免丢掉已加载历史
+  bool _needsLatestRefresh = false;
 
   // 是否还有更多数据
   bool _hasMore = true;
@@ -516,7 +531,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   }
 
   // 非文本消息先上屏再上传；失败保留气泡与本地文件，点击可重试
-  Future<void> _sendLocalMessage(ChatMessageRes local, {MultipartFile? file}) async {
+  Future<void> _sendLocalMessage(
+    ChatMessageRes local, {
+    MultipartFile? file,
+  }) async {
     if (!mounted) return;
     setState(() {
       _msgList.insert(0, local);
@@ -547,7 +565,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       unawaited(_deleteLocalTemp(local));
       if (!mounted) return false;
       setState(() {
-        reconcileLocalWithServer(_msgList, local, msg);
+        final reconciled = reconcileLocalWithServer(_msgList, local, msg);
+        if (!_msgList.contains(reconciled)) {
+          _msgList.insert(0, reconciled);
+        }
       });
       _sessionStore.updateLastMessage(
         _sessionId,
@@ -849,7 +870,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       // WebSocket 重连成功：当前聊天页补拉断线期间漏掉的最新消息
       if (event.type == ServerMsgType.reconnected) {
         if (_contactId.isNotEmpty && _sessionId.isNotEmpty && !_isLocated) {
-          unawaited(_getMsgList(latest: true));
+          if (_isAtLatest) {
+            unawaited(_getMsgList(latest: true));
+          } else {
+            _needsLatestRefresh = true;
+          }
         }
         return;
       }
@@ -937,35 +962,46 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       }
       // 消息内容
       final msg = event.msg as ChatMessageRes;
-      // 只处理当前打开的会话，避免把其他会话的推送消息插进当前聊天记录
-      if (!isMessageInSession(msg, _sessionId)) {
+      if (_sessionId.isEmpty) {
+        if (_pendingSessionMessages.length < _maxPendingSessionMessages) {
+          _pendingSessionMessages.add(msg);
+        }
         return;
       }
-      // webrtc信令消息：通话挂断时更新本地通话消息的data（实时显示通话状态）
-      if (msg.messageType == MessageTypeEnum.rtcSignal.type) {
-        _updateCallMessageData(msg);
-        return;
-      }
-      // 如果是当前用户发送的，也不处理
-      if (msg.sendUserId != _userController.userInfo.value?.userId) {
-        // 收到回复, 隐藏输入中气泡
-        if (_showTyping) {
-          _typingTimer?.cancel();
-          setState(() {
-            _showTyping = false;
-          });
-        }
-        setState(() {
-          if (!_msgList.any((m) => m.messageId == msg.messageId)) {
-            _msgList.insert(0, msg);
-          }
-        });
-        // 如果滚动offset大于200，说明当前用户正在浏览历史消息，不应滚动到底部
-        if (_msgListController.offset < 200.w) {
-          _scrollToBottom();
-        }
-      }
+      _handleChatMessage(msg);
     });
+  }
+
+  // 处理当前会话的实时聊天消息
+  void _handleChatMessage(ChatMessageRes msg) {
+    // 只处理当前打开的会话，避免把其他会话的推送消息插进当前聊天记录
+    if (!isMessageInSession(msg, _sessionId)) {
+      return;
+    }
+    // webrtc信令消息：通话挂断时更新本地通话消息的data（实时显示通话状态）
+    if (msg.messageType == MessageTypeEnum.rtcSignal.type) {
+      _updateCallMessageData(msg);
+      return;
+    }
+    // 如果是当前用户发送的，也不处理
+    if (msg.sendUserId != _userController.userInfo.value?.userId) {
+      // 收到回复, 隐藏输入中气泡
+      if (_showTyping) {
+        _typingTimer?.cancel();
+        setState(() {
+          _showTyping = false;
+        });
+      }
+      setState(() {
+        if (!_msgList.any((m) => m.messageId == msg.messageId)) {
+          _msgList.insert(0, msg);
+        }
+      });
+      // 如果滚动offset大于200，说明当前用户正在浏览历史消息，不应滚动到底部
+      if (_msgListController.offset < 200.w) {
+        _scrollToBottom();
+      }
+    }
   }
 
   // 处理通话挂断信令，更新本地通话消息的data（通话状态/时长）
@@ -996,7 +1032,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   }
 
   // 获取消息列表，返回是否加载成功（失败时调用方不再继续翻页）
-  Future<bool> _getMsgList({bool clear = false, bool latest = false, int? page}) async {
+  Future<bool> _getMsgList({
+    bool clear = false,
+    bool latest = false,
+    int? page,
+  }) async {
     // 清空重载（回到最新/定位）必须绕开旧的 _hasMore 和 _isLoading 状态
     if (!clear && !latest && (_isLoading || !_hasMore)) {
       return false;
@@ -1011,7 +1051,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     try {
       // 清空模式（定位加载）：重置最大消息id
       if (clear) {
-        _msgList.clear();
+        final localPending = _msgList.where((m) => m.isLocalPending).toList();
+        _msgList
+          ..clear()
+          ..addAll(localPending);
         _maxMessageId = null;
         _hasMore = true;
       }
@@ -1039,9 +1082,12 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         _markSessionRead();
       }
       if (latest) {
-        if (list.isNotEmpty) {
-          _msgList = mergeMessagesById(_msgList, list);
-        }
+        // 旧历史可能和最新一页之间隔着离线期间的消息，保留本地占位并重新分页
+        final localPending = _msgList.where((m) => m.isLocalPending).toList();
+        _msgList = mergeMessagesById(localPending, list);
+        _maxMessageId = lastServerMessageId(_msgList);
+        _hasMore = list.isNotEmpty;
+        _needsLatestRefresh = false;
         setState(() {});
         return true;
       }
@@ -1085,7 +1131,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         )
         .toList();
     _msgList.removeWhere(
-      (m) => m.localFailed && m.clientMsgId != null && ids.contains(m.clientMsgId),
+      (m) =>
+          m.localFailed && m.clientMsgId != null && ids.contains(m.clientMsgId),
     );
     for (final m in removed) {
       unawaited(_deleteLocalTemp(m));
@@ -1121,6 +1168,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     setActiveSessionAtLatest(atLatest);
     if (atLatest) {
       _markSessionRead();
+      if (_needsLatestRefresh) {
+        _needsLatestRefresh = false;
+        unawaited(_getMsgList(latest: true));
+      }
     }
   }
 
@@ -1147,6 +1198,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         }
         _markSessionRead();
         _syncDraftAfterSessionResolved();
+        final pending = List<ChatMessageRes>.of(_pendingSessionMessages);
+        _pendingSessionMessages.clear();
+        for (final msg in pending) {
+          _handleChatMessage(msg);
+        }
       }
       setState(() {});
     } catch (_) {
@@ -1261,6 +1317,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   // 滚动到指定消息（粗跳估算位置后精确滚动）
   void _scrollToMessage(int index) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_msgListController.hasClients) return;
       // 先粗跳估算位置，确保目标消息被构建
       final estimatedOffset = index * 80.w;
       final maxOffset = _msgListController.position.maxScrollExtent;
@@ -1268,6 +1325,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         estimatedOffset > maxOffset ? maxOffset : estimatedOffset,
       );
       WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
         final targetKey = _messageKeys[_targetMessageId];
         final targetContext = targetKey?.currentContext;
         if (targetContext != null) {
@@ -1328,8 +1386,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                 mainAxisSize: MainAxisSize.min,
                 spacing: 4.w,
                 children: [
-                  Icon(Icons.keyboard_double_arrow_down_rounded,
-                      size: 16.w, color: AppColors.primary),
+                  Icon(
+                    Icons.keyboard_double_arrow_down_rounded,
+                    size: 16.w,
+                    color: AppColors.primary,
+                  ),
                   Text(
                     '回到最新消息',
                     style: Theme.of(context).textTheme.bodySmall!.copyWith(
@@ -1396,7 +1457,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       _clearDraftIfMatches(sendingText);
       if (!mounted) return;
       setState(() {
-        reconcileLocalWithServer(_msgList, local, msg);
+        final reconciled = reconcileLocalWithServer(_msgList, local, msg);
+        if (!_msgList.contains(reconciled)) {
+          _msgList.insert(0, reconciled);
+        }
       });
       _scrollToBottom();
       // 更新会话的lastMessage和lastReceiveTime
@@ -1624,7 +1688,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       height: 50.h,
       decoration: BoxDecoration(
         color: palette.chrome,
-        border: Border(bottom: BorderSide(color: palette.divider, width: 1.w)),
+        border: Border(
+          bottom: BorderSide(color: palette.divider, width: 1.w),
+        ),
       ),
       child: Row(
         children: [
@@ -1641,9 +1707,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           SizedBox(width: 4.w),
           Text(
             '已选 ${_selectedIds.length} 项',
-            style: Theme.of(context).textTheme.titleMedium!.copyWith(
-              color: palette.textPrimary,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium!.copyWith(color: palette.textPrimary),
           ),
           Spacer(),
         ],
@@ -1660,7 +1726,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       padding: EdgeInsets.fromLTRB(16.w, 10.h, 16.w, 10.h),
       decoration: BoxDecoration(
         color: palette.chrome,
-        border: Border(top: BorderSide(color: palette.divider, width: 1.w)),
+        border: Border(
+          top: BorderSide(color: palette.divider, width: 1.w),
+        ),
       ),
       child: Center(
         child: PrimaryButton(
@@ -1700,7 +1768,12 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                 color: AppPalette.of(context).textSecondary,
               ),
             ),
-            PrimaryButton(text: '重试', width: 120.w, height: 48, onPressed: _retryLoadMessages),
+            PrimaryButton(
+              text: '重试',
+              width: 120.w,
+              height: 48,
+              onPressed: _retryLoadMessages,
+            ),
           ],
         ),
       );
@@ -1714,7 +1787,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     final palette = AppPalette.of(context);
     return ListView.builder(
       controller: _msgListController,
-      itemCount: _msgList.length +
+      itemCount:
+          _msgList.length +
           (_showTyping ? 1 : 0) +
           (showLoadingMore ? 1 : 0) +
           (showLoadFailed ? 1 : 0),
@@ -1722,7 +1796,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       reverse: true,
       itemBuilder: (ctx, index) {
         // reverse 列表中最后一项（最旧消息方向）才是"加载更早消息"的转圈
-        if (showLoadingMore && index == _msgList.length + (_showTyping ? 1 : 0)) {
+        if (showLoadingMore &&
+            index == _msgList.length + (_showTyping ? 1 : 0)) {
           return Padding(
             padding: EdgeInsets.symmetric(vertical: 12.h),
             child: const Center(
@@ -1734,15 +1809,16 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
             ),
           );
         }
-        if (showLoadFailed && index == _msgList.length + (_showTyping ? 1 : 0)) {
+        if (showLoadFailed &&
+            index == _msgList.length + (_showTyping ? 1 : 0)) {
           return Center(
             child: TextButton(
               onPressed: _retryLoadMessages,
               child: Text(
                 '消息加载失败，点击重试',
-                style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                  color: palette.textSecondary,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodySmall!.copyWith(color: palette.textSecondary),
               ),
             ),
           );
@@ -2084,6 +2160,16 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     } catch (_) {
       ToastUtils.showGlobalToast(msg: '语音发送失败');
       return;
+    }
+    if (!mounted) {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      return;
+    }
+    // 文件所有权转交消息：成功由 _deleteLocalTemp 删除，失败由失败草稿保留
+    if (_recordPath == path) {
+      _recordPath = '';
     }
     await _sendLocalMessage(local, file: file);
   }
@@ -2456,7 +2542,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       width: double.infinity,
       decoration: BoxDecoration(
         color: palette.chrome,
-        border: Border(top: BorderSide(color: palette.divider, width: 1.w)),
+        border: Border(
+          top: BorderSide(color: palette.divider, width: 1.w),
+        ),
       ),
       padding: EdgeInsets.fromLTRB(8.w, 8.h, 8.w, 8.h),
       child: Stack(
@@ -2560,8 +2648,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     final chatTitle = _contactType == UserContactTypeEnum.user
         ? _contactName
         : (groupMemberCount == null
-            ? _contactName
-            : '$_contactName($groupMemberCount)');
+              ? _contactName
+              : '$_contactName($groupMemberCount)');
     return PopScope(
       canPop: false, // 拦截所有返回上一页，自定义处理
       onPopInvokedWithResult: (didPop, _) {
@@ -2588,30 +2676,99 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           child: SafeArea(
             child: AdaptiveContent(
               child: Column(
-              children: [
-                // 多选模式: 显示取消+已选数量, 否则显示导航栏
-                if (_multiSelect)
-                  _buildMultiSelectHeader()
-                else
-                  PageHeader(
-                    title: chatTitle,
-                    showLeftBackIcon: true,
-                    showRightIcon: true,
-                    rightIconList: [
-                      if (_contactType == UserContactTypeEnum.user &&
-                          _contactId != GlobalConstants.robotContactId)
+                children: [
+                  // 多选模式: 显示取消+已选数量, 否则显示导航栏
+                  if (_multiSelect)
+                    _buildMultiSelectHeader()
+                  else
+                    PageHeader(
+                      title: chatTitle,
+                      showLeftBackIcon: true,
+                      showRightIcon: true,
+                      rightIconList: [
+                        if (_contactType == UserContactTypeEnum.user &&
+                            _contactId != GlobalConstants.robotContactId)
+                          Semantics(
+                            button: true,
+                            label: '音视频通话',
+                            child: InkResponse(
+                              onTap: _videoCall,
+                              radius: 22.w,
+                              child: SizedBox(
+                                width: 48.w,
+                                height: 48.w,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.phone_outlined,
+                                    size: 24.w,
+                                    color: palette.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         Semantics(
                           button: true,
-                          label: '音视频通话',
+                          label: '聊天设置',
                           child: InkResponse(
-                            onTap: _videoCall,
+                            onTap: () async {
+                              // 如果双方是好友关系，跳转到联系人信息
+                              if (_contactType == UserContactTypeEnum.user) {
+                                // 被对方删除后只保留只读历史，允许直接移除该会话
+                                if (_contactInfo?.contactStatus ==
+                                    UserContactStatusEnum.beDeleted) {
+                                  showPromptDialog(
+                                    context,
+                                    showCancel: true,
+                                    '是否删除该会话',
+                                    confirmText: '删除',
+                                    destructive: true,
+                                    onConfirm: _delContact,
+                                  );
+                                  return;
+                                }
+                                Navigator.pushNamed(
+                                  context,
+                                  RoutePath.chatInfo,
+                                  arguments: {'contactId': _contactId},
+                                );
+                              } else if (_contactType ==
+                                  UserContactTypeEnum.group) {
+                                // 如果是群聊，跳转到群聊设置页面
+                                // 群聊已解散，询问是否要删除该群聊
+                                if (_contactInfo?.groupStatus ==
+                                    GroupStatusEnum.dissolve) {
+                                  showPromptDialog(
+                                    context,
+                                    showCancel: true,
+                                    '是否要删除该群聊',
+                                    confirmText: '删除',
+                                    destructive: true,
+                                    onConfirm: _delContact,
+                                  );
+                                  return;
+                                }
+                                final contactStatus = await Navigator.pushNamed(
+                                  context,
+                                  RoutePath.groupSetting,
+                                  arguments: {
+                                    'groupId': _contactInfo?.contactId,
+                                  },
+                                );
+                                // 群聊已解散/已退出群聊
+                                if (UserContactStatusEnum.delete ==
+                                    contactStatus) {
+                                  Navigator.pop(context);
+                                }
+                              }
+                            },
                             radius: 22.w,
                             child: SizedBox(
                               width: 48.w,
                               height: 48.w,
                               child: Center(
                                 child: Icon(
-                                  Icons.phone_outlined,
+                                  Icons.info_outline_rounded,
                                   size: 24.w,
                                   color: palette.textPrimary,
                                 ),
@@ -2619,101 +2776,35 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                             ),
                           ),
                         ),
-                      Semantics(
-                        button: true,
-                        label: '聊天设置',
-                        child: InkResponse(
-                          onTap: () async {
-                            // 如果双方是好友关系，跳转到联系人信息
-                            if (_contactType == UserContactTypeEnum.user) {
-                              // 被对方删除后只保留只读历史，允许直接移除该会话
-                              if (_contactInfo?.contactStatus ==
-                                  UserContactStatusEnum.beDeleted) {
-                                showPromptDialog(
-                                  context,
-                                  showCancel: true,
-                                  '是否删除该会话',
-                                  confirmText: '删除',
-                                  destructive: true,
-                                  onConfirm: _delContact,
-                                );
-                                return;
-                              }
-                              Navigator.pushNamed(
-                                context,
-                                RoutePath.chatInfo,
-                                arguments: {'contactId': _contactId},
-                              );
-                            } else if (_contactType ==
-                                UserContactTypeEnum.group) {
-                              // 如果是群聊，跳转到群聊设置页面
-                              // 群聊已解散，询问是否要删除该群聊
-                              if (_contactInfo?.groupStatus ==
-                                  GroupStatusEnum.dissolve) {
-                                showPromptDialog(
-                                  context,
-                                  showCancel: true,
-                                  '是否要删除该群聊',
-                                  confirmText: '删除',
-                                  destructive: true,
-                                  onConfirm: _delContact,
-                                );
-                                return;
-                              }
-                              final contactStatus = await Navigator.pushNamed(
-                                context,
-                                RoutePath.groupSetting,
-                                arguments: {'groupId': _contactInfo?.contactId},
-                              );
-                              // 群聊已解散/已退出群聊
-                              if (UserContactStatusEnum.delete ==
-                                  contactStatus) {
-                                Navigator.pop(context);
-                              }
-                            }
-                          },
-                          radius: 22.w,
-                          child: SizedBox(
-                            width: 48.w,
-                            height: 48.w,
-                            child: Center(
-                              child: Icon(
-                                Icons.info_outline_rounded,
-                                size: 24.w,
-                                color: palette.textPrimary,
-                              ),
-                            ),
-                          ),
+                      ],
+                    ),
+                  Expanded(
+                    child: Stack(
+                      // 非定位子项强制填充，否则Stack宽度会被收缩为0
+                      fit: StackFit.expand,
+                      children: [
+                        _buildMessageList(),
+                        if (!_multiSelect) _buildBackToLatest(),
+                      ],
+                    ),
+                  ),
+                  if (_contactInfo?.contactStatus ==
+                      UserContactStatusEnum.beDeleted)
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.symmetric(vertical: 16.h),
+                      alignment: Alignment.center,
+                      color: palette.chrome,
+                      child: Text(
+                        '你已被对方删除，无法发送消息',
+                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                          color: palette.textSecondary,
                         ),
                       ),
-                    ],
-                  ),
-                Expanded(
-                  child: Stack(
-                    // 非定位子项强制填充，否则Stack宽度会被收缩为0
-                    fit: StackFit.expand,
-                    children: [
-                      _buildMessageList(),
-                      if (!_multiSelect) _buildBackToLatest(),
-                    ],
-                  ),
-                ),
-                if (_contactInfo?.contactStatus ==
-                    UserContactStatusEnum.beDeleted)
-                  Container(
-                    width: double.infinity,
-                    padding: EdgeInsets.symmetric(vertical: 16.h),
-                    alignment: Alignment.center,
-                    color: palette.chrome,
-                    child: Text(
-                      '你已被对方删除，无法发送消息',
-                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                        color: palette.textSecondary,
-                      ),
-                    ),
-                  )
-                else if (_contactInfo?.groupStatus != GroupStatusEnum.dissolve)
-                  _multiSelect ? _buildMergeForwardBar() : _buildBottom(),
+                    )
+                  else if (_contactInfo?.groupStatus !=
+                      GroupStatusEnum.dissolve)
+                    _multiSelect ? _buildMergeForwardBar() : _buildBottom(),
                 ],
               ),
             ),
@@ -2747,6 +2838,14 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     }
   }
 
+  // 被上层页面覆盖时不再视为活跃会话，期间新消息继续计未读
+  @override
+  void didPushNext() {
+    if (_sessionId.isNotEmpty && activeSessionId == _sessionId) {
+      removeActiveSession();
+    }
+  }
+
   @override
   void dispose() {
     // 离开前落盘最后输入；已登出（token 被清空）时不再写回，避免清理后又残留草稿
@@ -2760,6 +2859,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     if (_routeSubscribed) {
       routeObserver.unsubscribe(this);
     }
+    _pendingSessionMessages.clear();
     // 仅当仍是当前活跃会话时才清空，避免影响下层聊天页
     if (activeSessionId == _sessionId) {
       removeActiveSession();

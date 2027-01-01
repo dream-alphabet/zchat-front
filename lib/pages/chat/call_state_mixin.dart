@@ -36,6 +36,7 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
   bool canPop = false;
   Timer? reconnectTimer;
   Timer? ringTimer;
+  Timer? acceptTimeoutTimer;
   bool isStartingMedia = false;
   // 页面参数解析前先到的信令
   final List<ChatMessageRes> _earlySignals = [];
@@ -102,20 +103,20 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
   // 监听当前通话对端的 WebRTC 信令
   void _listenRtcSignals() {
     streamSubscription?.cancel();
-    streamSubscription = eventBus
-        .on<ServerMsgEvent<ChatMessageRes>>()
-        .listen((event) {
-          if (event.type != ServerMsgType.chat) {
-            return;
-          }
-          final msg = event.msg;
-          // 参数尚未解析时先缓存，解析后再按对端过滤回放
-          if (contactId.isEmpty) {
-            _earlySignals.add(msg);
-            return;
-          }
-          _handleRtcMessage(msg);
-        });
+    streamSubscription = eventBus.on<ServerMsgEvent<ChatMessageRes>>().listen((
+      event,
+    ) {
+      if (event.type != ServerMsgType.chat) {
+        return;
+      }
+      final msg = event.msg;
+      // 参数尚未解析时先缓存，解析后再按对端过滤回放
+      if (contactId.isEmpty) {
+        _earlySignals.add(msg);
+        return;
+      }
+      _handleRtcMessage(msg);
+    });
   }
 
   // 回放 websocket 层缓存的信令：回放 offer/candidate，以及属于本次通话的 callEnd，
@@ -137,8 +138,7 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
           type == RTCSignalEnum.candidates) {
         _handleRtcMessage(msg);
       } else if (type == RTCSignalEnum.callEnd &&
-          signal['data'] is Map &&
-          signal['data']['messageId'] == messageId) {
+          isRtcCallEndForMessage(signal['data'], messageId)) {
         _handleRtcMessage(msg);
       }
     }
@@ -205,6 +205,10 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
       if (isManualHangup) {
         return;
       }
+      // 只接受属于当前通话的挂断信令，忽略上一通电话的迟到信令
+      if (!isRtcCallEndForMessage(signalData, messageId)) {
+        return;
+      }
       _beCallEnd();
     }
   }
@@ -233,7 +237,26 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
   void _stopRing() {
     ringTimer?.cancel();
     ringTimer = null;
+    acceptTimeoutTimer?.cancel();
+    acceptTimeoutTimer = null;
     CallTone.stop();
+  }
+
+  // 被叫接听后 offer 丢失或应答未送达时，不能让页面无限停在接通中
+  void _startAcceptTimeout() {
+    acceptTimeoutTimer?.cancel();
+    acceptTimeoutTimer = Timer(const Duration(seconds: 30), () {
+      if (!shouldTimeoutAcceptWait(
+        mounted: mounted,
+        isManualHangup: isManualHangup,
+        isAgreeing: isAgreeing,
+        isAccept: isAccept,
+      )) {
+        return;
+      }
+      ToastUtils.showGlobalToast(msg: '连接超时');
+      unawaited(callEnd(abnormal: true, showToast: false));
+    });
   }
 
   // 允许退出并关闭页面
@@ -292,7 +315,9 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
     if (!isPermitted || !mounted || isManualHangup) {
       return;
     }
-    final stream = await navigator.mediaDevices.getUserMedia(callMediaConstraints);
+    final stream = await navigator.mediaDevices.getUserMedia(
+      callMediaConstraints,
+    );
     // 权限弹窗/采集期间用户可能已挂断或退出页面，及时释放摄像头/麦克风
     if (!mounted || isManualHangup) {
       stream.dispose();
@@ -417,7 +442,9 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
     for (final status in res.values) {
       if (!status.isGranted) {
         ToastUtils.showGlobalToast(
-          msg: status.isPermanentlyDenied ? '请在系统设置中开启权限' : callPermissionDeniedMessage,
+          msg: status.isPermanentlyDenied
+              ? '请在系统设置中开启权限'
+              : callPermissionDeniedMessage,
           duration: const Duration(milliseconds: 1500),
         );
         unawaited(callEnd(showToast: false));
@@ -493,6 +520,10 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
         if (mounted) setState(() => isAgreeing = false);
         return;
       }
+      if (!isCaller) {
+        // 媒体/权限初始化完成后才开始等 offer/连接超时，避免慢权限弹窗误挂断
+        _startAcceptTimeout();
+      }
       final action = decideAcceptAction(
         isCaller: isCaller,
         hasPendingOffer: pendingOffer != null,
@@ -510,6 +541,7 @@ mixin CallStateMixin<T extends StatefulWidget> on State<T> {
   void disposeCallState() {
     reconnectTimer?.cancel();
     ringTimer?.cancel();
+    acceptTimeoutTimer?.cancel();
     streamSubscription?.cancel();
     _candidateBatcher?.cancel();
     _candidateBatcher = null;

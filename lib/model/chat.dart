@@ -239,23 +239,23 @@ class ChatMessageRes {
     String? localFilePath,
   }) {
     return ChatMessageRes(
-      messageId: messageId,
-      sessionId: sessionId,
-      messageType: messageType,
-      messageContent: messageContent,
-      sendUserId: sendUserId,
-      sendUserNickname: sendUserNickname,
-      sendTime: DateTime.now().millisecondsSinceEpoch,
-      contactId: contactId,
-      contactName: '',
-      contactType: contactType,
-      fileId: null,
-      fileName: fileName,
-      fileType: fileType,
-      fileSize: fileSize,
-      status: MessageStatusEnum.sending.status,
-      data: data,
-    )
+        messageId: messageId,
+        sessionId: sessionId,
+        messageType: messageType,
+        messageContent: messageContent,
+        sendUserId: sendUserId,
+        sendUserNickname: sendUserNickname,
+        sendTime: DateTime.now().millisecondsSinceEpoch,
+        contactId: contactId,
+        contactName: '',
+        contactType: contactType,
+        fileId: null,
+        fileName: fileName,
+        fileType: fileType,
+        fileSize: fileSize,
+        status: MessageStatusEnum.sending.status,
+        data: data,
+      )
       ..localSending = true
       ..localFilePath = localFilePath;
   }
@@ -349,8 +349,7 @@ List<Map<String, dynamic>> decodeFailedDrafts(String? raw) {
 String upsertFailedDraft(String? raw, Map<String, dynamic> item) {
   final list = decodeFailedDrafts(raw);
   final clientMsgId = item['clientMsgId'];
-  if (clientMsgId != null &&
-      list.any((e) => e['clientMsgId'] == clientMsgId)) {
+  if (clientMsgId != null && list.any((e) => e['clientMsgId'] == clientMsgId)) {
     return jsonEncode(list);
   }
   list.add(item);
@@ -359,18 +358,18 @@ String upsertFailedDraft(String? raw, Map<String, dynamic> item) {
 
 String? removeFailedDraft(String? raw, String? clientMsgId) {
   if (raw == null || clientMsgId == null) return raw;
-  final list = decodeFailedDrafts(raw)
-      .where((e) => e['clientMsgId'] != clientMsgId)
-      .toList();
+  final list = decodeFailedDrafts(
+    raw,
+  ).where((e) => e['clientMsgId'] != clientMsgId).toList();
   return list.isEmpty ? null : jsonEncode(list);
 }
 
 // 删除指定 clientMsgId 集合的失败草稿（历史已包含这些消息时调用），返回 null 表示无剩余
 String? removeFailedDrafts(String? raw, Set<String> clientMsgIds) {
   if (raw == null || clientMsgIds.isEmpty) return raw;
-  final list = decodeFailedDrafts(raw)
-      .where((e) => !clientMsgIds.contains(e['clientMsgId']))
-      .toList();
+  final list = decodeFailedDrafts(
+    raw,
+  ).where((e) => !clientMsgIds.contains(e['clientMsgId'])).toList();
   return list.isEmpty ? null : jsonEncode(list);
 }
 
@@ -405,11 +404,13 @@ String? readChatDraft(
   required int contactType,
   required String contactId,
 }) {
-  final draft = storage.read<String>(chatDraftKey(
-    sessionId: sessionId,
-    contactType: contactType,
-    contactId: contactId,
-  ));
+  final draft = storage.read<String>(
+    chatDraftKey(
+      sessionId: sessionId,
+      contactType: contactType,
+      contactId: contactId,
+    ),
+  );
   return draft != null && draft.isNotEmpty ? draft : null;
 }
 
@@ -451,6 +452,11 @@ bool isRtcSignalFromPeer(ChatMessageRes message, String contactId) {
       message.sendUserId == contactId;
 }
 
+// 通话挂断信令必须属于当前通话，忽略上一通电话的迟到 callEnd
+bool isRtcCallEndForMessage(dynamic signalData, int messageId) {
+  return signalData is Map && signalData['messageId'] == messageId;
+}
+
 // 撤回消息只有在没有更新消息时才允许更新会话预览
 // 通话重连决策：手动挂断/重连中忽略，超过重试次数异常挂断，否则重试
 enum CallRetryAction { ignore, endCall, retry }
@@ -475,7 +481,9 @@ CallAcceptAction decideAcceptAction({
   required bool hasPeerConnection,
 }) {
   if (isCaller || !hasPeerConnection) return CallAcceptAction.waitForOffer;
-  return hasPendingOffer ? CallAcceptAction.sendAnswer : CallAcceptAction.waitForOffer;
+  return hasPendingOffer
+      ? CallAcceptAction.sendAnswer
+      : CallAcceptAction.waitForOffer;
 }
 
 // 被叫已点击接听且 pc 就绪时，收到 offer 应立即应答
@@ -485,6 +493,16 @@ bool shouldAnswerOfferOnArrival({
   required bool hasPeerConnection,
 }) {
   return !isCaller && isAgreeing && hasPeerConnection;
+}
+
+// 被叫接听后等待 offer/连接的兜底超时判断
+bool shouldTimeoutAcceptWait({
+  required bool mounted,
+  required bool isManualHangup,
+  required bool isAgreeing,
+  required bool isAccept,
+}) {
+  return mounted && isAgreeing && !isManualHangup && !isAccept;
 }
 
 // 仅保留文件名部分，防止发送方文件名带路径分隔符写出目标目录
@@ -505,7 +523,10 @@ List<String> staleUnreadSessionIds(
   return unreadKeys.where((id) => !validIds.contains(id)).toList();
 }
 
-bool isLatestMessage(ChatMessageRes message, Iterable<ChatMessageRes> messages) {
+bool isLatestMessage(
+  ChatMessageRes message,
+  Iterable<ChatMessageRes> messages,
+) {
   final real = messages.where((m) => !m.isLocalPending);
   if (real.isEmpty) {
     return false;
@@ -526,13 +547,12 @@ List<ChatMessageRes> mergeMessagesById(
     byId.putIfAbsent(message.messageId, () => message);
   }
   // 本地占位消息（负 id）始终排在最新（索引 0）一侧，再按 id 倒序；否则加载更多合并后会跳到历史最旧端
-  return byId.values.toList()
-    ..sort((a, b) {
-      if (a.isLocalPending != b.isLocalPending) {
-        return a.isLocalPending ? -1 : 1;
-      }
-      return b.messageId.compareTo(a.messageId);
-    });
+  return byId.values.toList()..sort((a, b) {
+    if (a.isLocalPending != b.isLocalPending) {
+      return a.isLocalPending ? -1 : 1;
+    }
+    return b.messageId.compareTo(a.messageId);
+  });
 }
 
 // 转发消息请求参数

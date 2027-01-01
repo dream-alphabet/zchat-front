@@ -14,7 +14,11 @@ import 'package:zchat/stores/message.dart';
 import 'package:zchat/stores/session.dart';
 import 'package:zchat/stores/user.dart';
 
-ChatMessageRes message({int messageType = 0, String? sendUserId = 'U1', String sessionId = 's1'}) {
+ChatMessageRes message({
+  int messageType = 0,
+  String? sendUserId = 'U1',
+  String sessionId = 's1',
+}) {
   return ChatMessageRes(
     messageId: 1,
     sessionId: sessionId,
@@ -47,8 +51,11 @@ void main() {
     Get.testMode = true;
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final storage = GetStorage();
     await storage.write('unreadCount', {'s1': 3});
@@ -65,17 +72,29 @@ void main() {
 
   test('通话页只接收当前对端发来的 RTC 信令', () {
     // 4 是 RTC_SIGNAL 类型
-    expect(isRtcSignalFromPeer(message(messageType: 4, sendUserId: 'U2'), 'U2'), isTrue);
-    expect(isRtcSignalFromPeer(message(messageType: 4, sendUserId: 'U3'), 'U2'), isFalse);
-    expect(isRtcSignalFromPeer(message(messageType: 0, sendUserId: 'U2'), 'U2'), isFalse);
+    expect(
+      isRtcSignalFromPeer(message(messageType: 4, sendUserId: 'U2'), 'U2'),
+      isTrue,
+    );
+    expect(
+      isRtcSignalFromPeer(message(messageType: 4, sendUserId: 'U3'), 'U2'),
+      isFalse,
+    );
+    expect(
+      isRtcSignalFromPeer(message(messageType: 0, sendUserId: 'U2'), 'U2'),
+      isFalse,
+    );
   });
 
   test('游标未读同步累加计数并推进会话和申请游标', () async {
     Get.testMode = true;
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final storage = GetStorage();
     await storage.remove('unreadCount');
@@ -110,8 +129,11 @@ void main() {
     Get.testMode = true;
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final storage = GetStorage();
     await storage.remove('unreadCount');
@@ -138,8 +160,11 @@ void main() {
     Get.testMode = true;
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final storage = GetStorage();
     await storage.remove('seenMessageIds');
@@ -162,8 +187,11 @@ void main() {
     Get.testMode = true;
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final storage = GetStorage();
     await storage.remove('unreadCount');
@@ -204,37 +232,44 @@ void main() {
     // MessageController 会用 GetStorage 读取本地未读；测试环境没有 path_provider 平台通道
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     final sessionStore = Get.put(ChatSessionStore());
     Get.put(UserContactController());
     Get.put(UserController());
     Get.put(MessageController());
-    sessionStore.addSession(ChatSessionRes(
-      sessionId: 's1',
-      contactId: 'U2',
-      contactType: 0,
-      originName: '张三',
-      lastMessage: '',
-      lastReceiveTime: 100,
-    ));
+    sessionStore.addSession(
+      ChatSessionRes(
+        sessionId: 's1',
+        contactId: 'U2',
+        contactType: 0,
+        originName: '张三',
+        lastMessage: '',
+        lastReceiveTime: 100,
+      ),
+    );
     setActiveSession('s1');
-    handleServerMsg(jsonEncode({
-      'type': ServerMsgType.recallMessage,
-      'msg': {
-        'messageId': 1,
-        'sessionId': 's1',
-        'messageType': 0,
-        'messageContent': '',
-        'sendUserId': 'U2',
-        'sendUserNickname': '张三',
-        'sendTime': 1700000000000,
-        'contactId': 'U2',
-        'contactName': '',
-        'contactType': 0,
-        'status': 2,
-      },
-    }));
+    handleServerMsg(
+      jsonEncode({
+        'type': ServerMsgType.recallMessage,
+        'msg': {
+          'messageId': 1,
+          'sessionId': 's1',
+          'messageType': 0,
+          'messageContent': '',
+          'sendUserId': 'U2',
+          'sendUserNickname': '张三',
+          'sendTime': 1700000000000,
+          'contactId': 'U2',
+          'contactName': '',
+          'contactType': 0,
+          'status': 2,
+        },
+      }),
+    );
     await Future<void>.delayed(Duration.zero);
 
     expect(sessionStore.sessionList.single.lastReceiveTime, 1700000000000);
@@ -246,39 +281,46 @@ void main() {
     Get.testMode = true;
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final sessionStore = Get.put(ChatSessionStore());
     Get.put(UserContactController());
     Get.put(UserController());
     final messageStore = Get.put(MessageController());
-    sessionStore.addSession(ChatSessionRes(
-      sessionId: 's1',
-      contactId: 'U2',
-      contactType: 0,
-      originName: '张三',
-      lastMessage: '',
-      lastReceiveTime: 100,
-    ));
+    sessionStore.addSession(
+      ChatSessionRes(
+        sessionId: 's1',
+        contactId: 'U2',
+        contactType: 0,
+        originName: '张三',
+        lastMessage: '',
+        lastReceiveTime: 100,
+      ),
+    );
     removeActiveSession();
 
-    handleServerMsg(jsonEncode({
-      'type': ServerMsgType.recallMessage,
-      'msg': {
-        'messageId': 1,
-        'sessionId': 's1',
-        'messageType': 0,
-        'messageContent': '',
-        'sendUserId': 'U2',
-        'sendUserNickname': '张三',
-        'sendTime': 1700000000000,
-        'contactId': 'U2',
-        'contactName': '',
-        'contactType': 0,
-        'status': 2,
-      },
-    }));
+    handleServerMsg(
+      jsonEncode({
+        'type': ServerMsgType.recallMessage,
+        'msg': {
+          'messageId': 1,
+          'sessionId': 's1',
+          'messageType': 0,
+          'messageContent': '',
+          'sendUserId': 'U2',
+          'sendUserNickname': '张三',
+          'sendTime': 1700000000000,
+          'contactId': 'U2',
+          'contactName': '',
+          'contactType': 0,
+          'status': 2,
+        },
+      }),
+    );
     await Future<void>.delayed(Duration.zero);
 
     expect(messageStore.unreadCount['s1'] ?? 0, 0);
@@ -289,8 +331,11 @@ void main() {
     Get.testMode = true;
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final storage = GetStorage();
     await storage.remove('unreadCount');
@@ -300,22 +345,103 @@ void main() {
     Get.put(UserContactController());
     Get.put(UserController());
     final messageStore = Get.put(MessageController());
-    sessionStore.addSession(ChatSessionRes(
-      sessionId: 's1',
-      contactId: 'U2',
-      contactType: 0,
-      originName: '张三',
-      lastMessage: '',
-      lastReceiveTime: 100,
-    ));
+    sessionStore.addSession(
+      ChatSessionRes(
+        sessionId: 's1',
+        contactId: 'U2',
+        contactType: 0,
+        originName: '张三',
+        lastMessage: '',
+        lastReceiveTime: 100,
+      ),
+    );
     setActiveSession('s1', atLatest: false);
-    handleServerMsg(jsonEncode({
+    handleServerMsg(
+      jsonEncode({
+        'type': ServerMsgType.chat,
+        'msg': {
+          'messageId': 5,
+          'sessionId': 's1',
+          'messageType': 0,
+          'messageContent': 'new',
+          'sendUserId': 'U2',
+          'sendUserNickname': '张三',
+          'sendTime': 1700000000000,
+          'contactId': 'U2',
+          'contactName': '',
+          'contactType': 0,
+          'status': 1,
+        },
+      }),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(messageStore.unreadCount['s1'], 1);
+
+    setActiveSessionAtLatest(true);
+    messageStore.clearSessionUnreadCount('s1');
+    handleServerMsg(
+      jsonEncode({
+        'type': ServerMsgType.chat,
+        'msg': {
+          'messageId': 6,
+          'sessionId': 's1',
+          'messageType': 0,
+          'messageContent': 'newer',
+          'sendUserId': 'U2',
+          'sendUserNickname': '张三',
+          'sendTime': 1700000000001,
+          'contactId': 'U2',
+          'contactName': '',
+          'contactType': 0,
+          'status': 1,
+        },
+      }),
+    );
+    await Future<void>.delayed(Duration.zero);
+    expect(messageStore.unreadCount['s1'], 0);
+    removeActiveSession();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    Get.reset();
+  });
+
+  test('同一消息重复推送不会重复增加未读', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
+    await GetStorage.init();
+    final storage = GetStorage();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    final sessionStore = Get.put(ChatSessionStore());
+    Get.put(UserContactController());
+    Get.put(UserController());
+    final messageStore = Get.put(MessageController());
+    sessionStore.addSession(
+      ChatSessionRes(
+        sessionId: 's1',
+        contactId: 'U2',
+        contactType: 0,
+        originName: '张三',
+        lastMessage: '',
+        lastReceiveTime: 100,
+      ),
+    );
+    removeActiveSession();
+    final payload = jsonEncode({
       'type': ServerMsgType.chat,
       'msg': {
-        'messageId': 5,
+        'messageId': 7,
         'sessionId': 's1',
         'messageType': 0,
-        'messageContent': 'new',
+        'messageContent': 'once',
         'sendUserId': 'U2',
         'sendUserNickname': '张三',
         'sendTime': 1700000000000,
@@ -324,35 +450,103 @@ void main() {
         'contactType': 0,
         'status': 1,
       },
-    }));
+    });
+    handleServerMsg(payload);
+    handleServerMsg(payload);
     await Future<void>.delayed(Duration.zero);
-    expect(messageStore.unreadCount['s1'], 1);
 
-    setActiveSessionAtLatest(true);
-    messageStore.clearSessionUnreadCount('s1');
-    handleServerMsg(jsonEncode({
-      'type': ServerMsgType.chat,
-      'msg': {
-        'messageId': 6,
-        'sessionId': 's1',
-        'messageType': 0,
-        'messageContent': 'newer',
-        'sendUserId': 'U2',
-        'sendUserNickname': '张三',
-        'sendTime': 1700000000001,
-        'contactId': 'U2',
-        'contactName': '',
-        'contactType': 0,
-        'status': 1,
-      },
-    }));
-    await Future<void>.delayed(Duration.zero);
-    expect(messageStore.unreadCount['s1'], 0);
+    expect(messageStore.unreadCount['s1'], 1);
+    expect(messageStore.noteSessionMessage('s1', 7), isFalse);
     removeActiveSession();
     await storage.remove('unreadCount');
     await storage.remove('otherUnreadCount');
     await storage.remove('seenMessageIds');
     Get.reset();
+  });
+
+  test('乱序到达的不同消息都增加未读，只有重复 id 被丢弃', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
+    await GetStorage.init();
+    final storage = GetStorage();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    final sessionStore = Get.put(ChatSessionStore());
+    Get.put(UserContactController());
+    Get.put(UserController());
+    final messageStore = Get.put(MessageController());
+    sessionStore.addSession(
+      ChatSessionRes(
+        sessionId: 's1',
+        contactId: 'U2',
+        contactType: 0,
+        originName: '张三',
+        lastMessage: '',
+        lastReceiveTime: 100,
+      ),
+    );
+    removeActiveSession();
+    String payload(int id) => jsonEncode({
+      'type': ServerMsgType.chat,
+      'msg': {
+        'messageId': id,
+        'sessionId': 's1',
+        'messageType': 0,
+        'messageContent': 'm$id',
+        'sendUserId': 'U2',
+        'sendUserNickname': '张三',
+        'sendTime': 1700000000000 + id,
+        'contactId': 'U2',
+        'contactName': '',
+        'contactType': 0,
+        'status': 1,
+      },
+    });
+    handleServerMsg(payload(106));
+    handleServerMsg(payload(105));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(messageStore.unreadCount['s1'], 2);
+    expect(messageStore.seenMessageIds['s1'], 106);
+    expect(messageStore.consumeLiveSessionMessage('s1', 105), isFalse);
+    expect(messageStore.consumeLiveContactApply(10), isTrue);
+    expect(messageStore.consumeLiveContactApply(10), isFalse);
+    expect(messageStore.consumeLiveContactApply(9), isTrue);
+    removeActiveSession();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    await storage.remove('lastContactApplyId');
+    Get.reset();
+  });
+
+  test('乱序到达的旧消息不覆盖会话预览和排序时间', () {
+    final store = ChatSessionStore();
+    store.addSession(
+      ChatSessionRes(
+        sessionId: 's1',
+        contactId: 'U2',
+        contactType: 0,
+        originName: '张三',
+        lastMessage: '最新消息',
+        lastReceiveTime: 200,
+      ),
+    );
+    store.updateLastMessage('s1', '旧消息', 100);
+    expect(store.sessionList.single.lastMessage, '最新消息');
+    expect(store.sessionList.single.lastReceiveTime, 200);
+
+    // 同时间的更新（例如最新一条消息撤回）仍允许覆盖预览
+    store.updateLastMessage('s1', '已撤回一条消息', 200);
+    expect(store.sessionList.single.lastMessage, '已撤回一条消息');
+    expect(store.sessionList.single.lastReceiveTime, 200);
   });
 
   test('重试消息请求携带客户端幂等ID', () {
@@ -375,14 +569,16 @@ void main() {
 
   test('聊天页本地撤回回调沿用原消息时间更新会话预览', () {
     final store = ChatSessionStore();
-    store.addSession(ChatSessionRes(
-      sessionId: 's1',
-      contactId: 'U2',
-      contactType: 0,
-      originName: '张三',
-      lastMessage: '',
-      lastReceiveTime: 100,
-    ));
+    store.addSession(
+      ChatSessionRes(
+        sessionId: 's1',
+        contactId: 'U2',
+        contactType: 0,
+        originName: '张三',
+        lastMessage: '',
+        lastReceiveTime: 100,
+      ),
+    );
     final recalled = message()
       ..messageId = 2
       ..sendTime = 1700000000000
@@ -454,16 +650,28 @@ void main() {
   });
 
   test('sessionId 补齐后优先保留联系人 fallback 草稿', () {
-    expect(chooseDraftAfterSessionResolved(existing: 'old', fallback: 'new'), 'new');
-    expect(chooseDraftAfterSessionResolved(existing: 'old', fallback: null), 'old');
-    expect(chooseDraftAfterSessionResolved(existing: null, fallback: ''), isNull);
+    expect(
+      chooseDraftAfterSessionResolved(existing: 'old', fallback: 'new'),
+      'new',
+    );
+    expect(
+      chooseDraftAfterSessionResolved(existing: 'old', fallback: null),
+      'old',
+    );
+    expect(
+      chooseDraftAfterSessionResolved(existing: null, fallback: ''),
+      isNull,
+    );
   });
 
   test('sessionId 为空时按联系人 key 读取 fallback 草稿和失败消息', () async {
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final storage = GetStorage();
     final key = chatDraftKey(sessionId: '', contactType: 0, contactId: 'U2');
@@ -472,7 +680,11 @@ void main() {
     await storage.write(
       '${key}_failed',
       jsonEncode([
-        {'clientMsgId': 'c1', 'messageType': 0, 'messageContent': 'failed fallback'},
+        {
+          'clientMsgId': 'c1',
+          'messageType': 0,
+          'messageContent': 'failed fallback',
+        },
       ]),
     );
     expect(
@@ -480,7 +692,9 @@ void main() {
       'fallback draft',
     );
     expect(
-      decodeFailedDrafts(storage.read<String>('${key}_failed')).single['clientMsgId'],
+      decodeFailedDrafts(
+        storage.read<String>('${key}_failed'),
+      ).single['clientMsgId'],
       'c1',
     );
     await storage.remove(key);
@@ -490,8 +704,11 @@ void main() {
   test('退出登录清理所有聊天草稿 key', () async {
     const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(pathChannel,
-            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+        .setMockMethodCallHandler(
+          pathChannel,
+          (call) async =>
+              Directory.systemTemp.createTempSync('zchat_test_').path,
+        );
     await GetStorage.init();
     final storage = GetStorage();
     await storage.write('chat_draft_s1', 'secret');
@@ -552,55 +769,98 @@ void main() {
       'clientMsgId': 'c1',
     });
     expect(parsed.clientMsgId, 'c1');
-    expect(ChatMessageRes.fromJson({
-      'messageId': 13,
-      'sessionId': 's1',
-      'messageType': 0,
-      'messageContent': 'hi',
-      'sendUserId': 'U1',
-      'sendUserNickname': 'u1',
-      'sendTime': 100,
-      'contactId': 'U2',
-      'contactName': '',
-      'contactType': 0,
-      'fileId': null,
-      'fileName': null,
-      'fileType': null,
-      'fileSize': null,
-      'status': 1,
-      'data': null,
-    }).clientMsgId, isNull);
+    expect(
+      ChatMessageRes.fromJson({
+        'messageId': 13,
+        'sessionId': 's1',
+        'messageType': 0,
+        'messageContent': 'hi',
+        'sendUserId': 'U1',
+        'sendUserNickname': 'u1',
+        'sendTime': 100,
+        'contactId': 'U2',
+        'contactName': '',
+        'contactType': 0,
+        'fileId': null,
+        'fileName': null,
+        'fileType': null,
+        'fileSize': null,
+        'status': 1,
+        'data': null,
+      }).clientMsgId,
+      isNull,
+    );
   });
 
   test('加载更多失败条与加载中转圈互斥', () {
-    expect(shouldShowLoadFailedFooter(loadFailed: false, isLoading: false, hasMessages: true), isFalse);
-    expect(shouldShowLoadFailedFooter(loadFailed: true, isLoading: false, hasMessages: true), isTrue);
-    expect(shouldShowLoadFailedFooter(loadFailed: true, isLoading: true, hasMessages: true), isFalse);
-    expect(shouldShowLoadFailedFooter(loadFailed: true, isLoading: false, hasMessages: false), isFalse);
+    expect(
+      shouldShowLoadFailedFooter(
+        loadFailed: false,
+        isLoading: false,
+        hasMessages: true,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldShowLoadFailedFooter(
+        loadFailed: true,
+        isLoading: false,
+        hasMessages: true,
+      ),
+      isTrue,
+    );
+    expect(
+      shouldShowLoadFailedFooter(
+        loadFailed: true,
+        isLoading: true,
+        hasMessages: true,
+      ),
+      isFalse,
+    );
+    expect(
+      shouldShowLoadFailedFooter(
+        loadFailed: true,
+        isLoading: false,
+        hasMessages: false,
+      ),
+      isFalse,
+    );
   });
 
   test('历史里已有同 clientMsgId 时去掉失败草稿与失败气泡', () {
-    final server = message()..messageId = 10..clientMsgId = 'c1';
-    final local = ChatMessageRes.localPending(
-      messageId: -1,
-      sessionId: 's1',
-      messageType: 0,
-      messageContent: 'hi',
-      sendUserId: 'U1',
-      sendUserNickname: 'u1',
-      contactId: 'U2',
-      contactType: 0,
-    )
-      ..clientMsgId = 'c1'
-      ..localFailed = true;
+    final server = message()
+      ..messageId = 10
+      ..clientMsgId = 'c1';
+    final local =
+        ChatMessageRes.localPending(
+            messageId: -1,
+            sessionId: 's1',
+            messageType: 0,
+            messageContent: 'hi',
+            sendUserId: 'U1',
+            sendUserNickname: 'u1',
+            contactId: 'U2',
+            contactType: 0,
+          )
+          ..clientMsgId = 'c1'
+          ..localFailed = true;
     final list = [local, server];
     list.removeWhere(
-      (m) => m.localFailed && m.clientMsgId != null && m.clientMsgId == server.clientMsgId,
+      (m) =>
+          m.localFailed &&
+          m.clientMsgId != null &&
+          m.clientMsgId == server.clientMsgId,
     );
     expect(list.map((m) => m.messageId).toList(), [10]);
 
-    final raw = upsertFailedDraft(null, {'clientMsgId': 'c1', 'messageContent': 'hi'});
-    final raw2 = upsertFailedDraft(raw, {'clientMsgId': 'c2', 'messageContent': 'yo'});
+    final raw = upsertFailedDraft(null, {
+      'clientMsgId': 'c1',
+      'messageContent': 'hi',
+    });
+    final raw2 = upsertFailedDraft(raw, {
+      'clientMsgId': 'c2',
+      'messageContent': 'yo',
+    });
     final left = decodeFailedDrafts(removeFailedDrafts(raw2, {'c1'}));
     expect(left.single['clientMsgId'], 'c2');
     expect(removeFailedDrafts(raw, {'c1'}), isNull);
@@ -608,7 +868,9 @@ void main() {
   });
 
   test('重试成功时若服务端消息已在列表，更新已有行并移除本地占位', () {
-    final server = message()..messageId = 10..messageContent = 'old';
+    final server = message()
+      ..messageId = 10
+      ..messageContent = 'old';
     final local = ChatMessageRes.localPending(
       messageId: -1,
       sessionId: 's1',

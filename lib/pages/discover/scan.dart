@@ -13,6 +13,15 @@ import 'package:zchat/model/common.dart';
 import 'package:zchat/widgets/dialog.dart';
 import 'package:zchat/theme/app_theme.dart';
 
+// 只有扫码页在前台且页面可见时才允许启动相机
+bool canRunScanner({
+  required bool mounted,
+  required bool isCurrentRoute,
+  required bool processing,
+}) {
+  return mounted && isCurrentRoute && !processing;
+}
+
 // 扫一扫
 class ScanPage extends StatefulWidget {
   const ScanPage({super.key});
@@ -30,6 +39,11 @@ class _ScanPageState extends State<ScanPage>
 
   // 是否正在处理二维码（避免同一帧序列重复触发弹窗/跳转）
   bool _processing = false;
+  bool get _canRunCamera => canRunScanner(
+    mounted: mounted,
+    isCurrentRoute: ModalRoute.of(context)?.isCurrent ?? false,
+    processing: _processing,
+  );
 
   // 使用响应式尺寸变量
   late double scanAreaSize;
@@ -82,8 +96,10 @@ class _ScanPageState extends State<ScanPage>
 
     switch (state) {
       case .resumed:
-        // 切回前台：重启相机
-        unawaited(cameraController.start());
+        // 切回前台：只有扫码页仍可见时才重启相机（“我的二维码”等上层页面不能重启背后相机）
+        if (_canRunCamera) {
+          unawaited(cameraController.start());
+        }
         break;
       case .paused:
       case .detached:
@@ -143,6 +159,9 @@ class _ScanPageState extends State<ScanPage>
             child: MobileScanner(
               controller: cameraController,
               onDetect: (capture) {
+                if (!mounted || ModalRoute.of(context)?.isCurrent != true) {
+                  return;
+                }
                 final List<Barcode> barcodes = capture.barcodes;
                 if (barcodes.isNotEmpty) {
                   final String code = barcodes.first.rawValue ?? '';
@@ -206,9 +225,9 @@ class _ScanPageState extends State<ScanPage>
               children: [
                 Text(
                   '将二维码放入框内，即可自动扫描',
-                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
-                    color: AppColors.onMedia,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.bodyLarge!.copyWith(color: AppColors.onMedia),
                 ),
               ],
             ),
@@ -423,9 +442,9 @@ class _ScanPageState extends State<ScanPage>
           SizedBox(height: 8.h),
           Text(
             text,
-            style: Theme.of(context).textTheme.bodySmall!.copyWith(
-              color: AppColors.onMedia,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall!.copyWith(color: AppColors.onMedia),
           ),
         ],
       ),
@@ -434,7 +453,9 @@ class _ScanPageState extends State<ScanPage>
 
   // 处理扫描到的二维码
   Future<void> _onQRCodeScanned(String code) async {
-    if (!mounted || _processing) return;
+    if (!mounted || _processing || ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
     _processing = true;
     // 停止扫描避免重复
     try {
@@ -506,9 +527,17 @@ class _ScanPageState extends State<ScanPage>
   }
 
   // 显示我的二维码
-  void _showMyQRCode() {
+  Future<void> _showMyQRCode() async {
+    try {
+      await cameraController.stop();
+    } catch (_) {}
+    if (!mounted) return;
     // 跳转到我的二维码页面
-    Navigator.pushNamed(context, RoutePath.myQRCode);
+    await Navigator.pushNamed(context, RoutePath.myQRCode);
+    if (!_canRunCamera) return;
+    try {
+      await cameraController.start();
+    } catch (_) {}
   }
 }
 

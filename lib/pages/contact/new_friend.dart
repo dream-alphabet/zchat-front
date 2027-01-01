@@ -62,37 +62,35 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
     // 设置活跃会话为contact_apply
     setActiveSession(UnreadType.contactApply);
     // 监听推送消息和重连
-    _streamSubscription = eventBus.on<ServerMsgEvent>().listen(
-      (event) {
-        if (event.type == ServerMsgType.reconnected) {
-          _getApplyList();
-          return;
-        }
-        // 消息类型不是联系人申请
-        if (event.type != ServerMsgType.contactApply) {
-          return;
-        }
-        // 申请数据
-        final apply = event.msg;
-        if (apply is! ContactApplyRes) {
-          return;
-        }
-        _applyEpoch++;
-        _messageStore.noteContactApplyId(apply.applyId);
-        final index = _applyList.indexWhere(
-          (item) => item.applyId == apply.applyId,
-        );
-        if (index >= 0) {
-          // 更新
-          _applyList[index] = apply;
-        } else {
-          // 新增
-          // 插入到列表中
-          _applyList.insert(0, apply);
-        }
-        setState(() {});
-      },
-    );
+    _streamSubscription = eventBus.on<ServerMsgEvent>().listen((event) {
+      if (event.type == ServerMsgType.reconnected) {
+        _getApplyList();
+        return;
+      }
+      // 消息类型不是联系人申请
+      if (event.type != ServerMsgType.contactApply) {
+        return;
+      }
+      // 申请数据
+      final apply = event.msg;
+      if (apply is! ContactApplyRes) {
+        return;
+      }
+      _applyEpoch++;
+      _messageStore.noteContactApplyId(apply.applyId);
+      final index = _applyList.indexWhere(
+        (item) => item.applyId == apply.applyId,
+      );
+      if (index >= 0) {
+        // 更新
+        _applyList[index] = apply;
+      } else {
+        // 新增
+        // 插入到列表中
+        _applyList.insert(0, apply);
+      }
+      setState(() {});
+    });
     _scrollController.addListener(_onScroll);
     _getApplyList();
   }
@@ -139,7 +137,9 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
         }
         _hasMore = 1 < res.pages;
       });
-      _messageStore.clearUnreadCount(UnreadType.contactApply);
+      if (ModalRoute.of(context)?.isCurrent ?? false) {
+        _messageStore.clearUnreadCount(UnreadType.contactApply);
+      }
     } catch (_) {
       // request.dart 已弹提示
       if (mounted && _applyRequestSeq.isCurrent(requestSeq)) {
@@ -278,10 +278,7 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
               decoration: BoxDecoration(
                 border: Border(
                   bottom: showBorder
-                      ? BorderSide(
-                          color: palette.divider,
-                          width: 0.5,
-                        )
+                      ? BorderSide(color: palette.divider, width: 0.5)
                       : BorderSide.none,
                 ),
               ),
@@ -300,9 +297,9 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
                       if (apply.contactType == UserContactTypeEnum.group)
                         Text(
                           apply.groupName ?? '',
-                          style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                            color: palette.link,
-                          ),
+                          style: Theme.of(
+                            context,
+                          ).textTheme.bodySmall!.copyWith(color: palette.link),
                         ),
                       Text(
                         apply.contactName,
@@ -397,6 +394,15 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
   void didPopNext() {
     if (mounted) {
       setActiveSession(UnreadType.contactApply);
+      _messageStore.clearUnreadCount(UnreadType.contactApply);
+    }
+  }
+
+  @override
+  void didPushNext() {
+    // 被验证/详情页覆盖后不再算当前页面，新申请要正常提示并计未读
+    if (activeSessionId == UnreadType.contactApply) {
+      removeActiveSession();
     }
   }
 
