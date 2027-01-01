@@ -5,10 +5,12 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zchat/theme/app_theme.dart';
 import 'package:zchat/common/websocket.dart';
+import 'package:zchat/pages/contact/group/group_qrcode.dart';
 import 'package:zchat/stores/token.dart';
 import 'package:zchat/widgets/app_menu.dart';
 import 'package:zchat/widgets/base64_image.dart';
 import 'package:zchat/widgets/offline_banner.dart';
+import 'package:zchat/widgets/qrcode.dart';
 import 'package:zchat/widgets/unsaved_changes_guard.dart';
 
 double _contrast(Color a, Color b) {
@@ -227,5 +229,72 @@ void main() {
     await tester.pump();
     expect(find.text('网络不可用，正在重连…'), findsNothing);
     expect(find.text('页面内容'), findsOneWidget);
+  });
+
+  testWidgets('离线横幅可点击查看帮助', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    var tapped = false;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      socketStatusNotifier.value = SocketStatus.socketStatusConnecting;
+    });
+    socketStatusNotifier.value = SocketStatus.socketStatusFailed;
+    await tester.pumpWidget(
+      ScreenUtilInit(
+        designSize: const Size(360, 640),
+        builder: (context, child) => MaterialApp(
+          theme: buildLightTheme(),
+          home: OfflineBannerShell(
+            tokenProvider: () => 'test-token',
+            onHelpTap: () => tapped = true,
+            child: const Scaffold(body: Center(child: Text('页面内容'))),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('查看帮助'), findsOneWidget);
+
+    await tester.tap(find.text('查看帮助'));
+    expect(tapped, isTrue);
+  });
+
+  testWidgets('群二维码页在群信息为空时不渲染空二维码', (tester) async {
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(
+      ScreenUtilInit(
+        designSize: const Size(360, 640),
+        builder: (context, child) => MaterialApp(
+          theme: buildLightTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    settings: const RouteSettings(arguments: {'group': null}),
+                    builder: (_) => const GroupQrcodePage(),
+                  ),
+                ),
+                child: const Text('打开二维码'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('打开二维码'));
+    await tester.pumpAndSettle();
+    expect(find.text('群信息不可用，请返回重试'), findsOneWidget);
+    expect(find.textContaining('群聊：'), findsNothing);
+    expect(find.byType(Qrcode), findsNothing);
+    expect(find.text('保存图片'), findsNothing);
   });
 }

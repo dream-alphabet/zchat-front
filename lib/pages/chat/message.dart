@@ -2556,6 +2556,12 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final groupMemberCount = _contactInfo?.memberCount;
+    final chatTitle = _contactType == UserContactTypeEnum.user
+        ? _contactName
+        : (groupMemberCount == null
+            ? _contactName
+            : '$_contactName($groupMemberCount)');
     return PopScope(
       canPop: false, // 拦截所有返回上一页，自定义处理
       onPopInvokedWithResult: (didPop, _) {
@@ -2588,9 +2594,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                   _buildMultiSelectHeader()
                 else
                   PageHeader(
-                    title: _contactType == UserContactTypeEnum.user
-                        ? _contactName
-                        : '$_contactName(${_contactInfo?.memberCount})',
+                    title: chatTitle,
                     showLeftBackIcon: true,
                     showRightIcon: true,
                     rightIconList: [

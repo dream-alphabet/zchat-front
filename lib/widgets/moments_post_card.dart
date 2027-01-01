@@ -576,54 +576,78 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
               comment.userId,
             );
             final commenterName = contact?.contactName ?? comment.nickname;
-            return GestureDetector(
-              onLongPress: isMyPost
-                  ? () => _showDeleteCommentDialog(comment)
-                  : null,
+            final replyToName =
+                comment.replyToNickname == null || comment.replyToUserId == null
+                    ? null
+                    : (_userContactController
+                            .getUserContact(comment.replyToUserId!)
+                            ?.contactName ??
+                        comment.replyToNickname);
+            final replyLabel =
+                '$commenterName${replyToName == null ? '' : ' 回复 $replyToName'}: ${comment.content}，点击回复${isMyPost ? '，长按删除' : ''}';
+            return Semantics(
+              button: true,
+              label: replyLabel,
+              excludeSemantics: true,
               onTap: () => _showCommentInput(
                 parentId: comment.id,
                 replyToUserId: comment.userId,
                 replyToNickname: commenterName,
               ),
-              child: Padding(
-                padding: EdgeInsets.symmetric(vertical: 4.w),
-                child: RichText(
-                  text: TextSpan(
-                    children: [
-                      TextSpan(
-                        text: commenterName,
-                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                          color: palette.link,
-                          fontWeight: FontWeight.w500,
+              onLongPress: isMyPost
+                  ? () => _showDeleteCommentDialog(comment)
+                  : null,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onLongPress: isMyPost
+                    ? () => _showDeleteCommentDialog(comment)
+                    : null,
+                onTap: () => _showCommentInput(
+                  parentId: comment.id,
+                  replyToUserId: comment.userId,
+                  replyToNickname: commenterName,
+                ),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: 48.h),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 4.h),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: RichText(
+                        text: TextSpan(
+                          children: [
+                            TextSpan(
+                              text: commenterName,
+                              style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                                color: palette.link,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            if (replyToName != null) ...[
+                              TextSpan(
+                                text: ' 回复 ',
+                                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                                  color: palette.textSecondary,
+                                ),
+                              ),
+                              TextSpan(
+                                text: replyToName,
+                                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                                  color: palette.link,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                            TextSpan(
+                              text: ': ${comment.content}',
+                              style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                                color: palette.textPrimary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      if (comment.replyToNickname != null &&
-                          comment.replyToUserId != null) ...[
-                        TextSpan(
-                          text: ' 回复 ',
-                          style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                        TextSpan(
-                          text:
-                              _userContactController
-                                  .getUserContact(comment.replyToUserId!)
-                                  ?.contactName ??
-                              comment.replyToNickname!,
-                          style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                            color: palette.link,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                      TextSpan(
-                        text: ': ${comment.content}',
-                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),

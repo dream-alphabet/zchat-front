@@ -262,30 +262,21 @@ class _LoginPageState extends State<LoginPage> {
                       SizedBox(height: 4.h),
                       Align(
                         alignment: Alignment.centerRight,
-                        child: Semantics(
-                          button: true,
-                          label: '没有账号，去注册',
-                          excludeSemantics: true,
-                          onTap: () {
+                        child: TextButton(
+                          onPressed: () {
+                            // 跳转到注册页面
                             Navigator.pushNamed(context, RoutePath.register);
                           },
-                          child: InkWell(
-                            onTap: () {
-                              // 跳转到注册页面
-                              Navigator.pushNamed(context, RoutePath.register);
-                            },
-                            child: Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 4.w,
-                                vertical: 10.h,
-                              ),
-                              child: Text(
-                                '没有账号？去注册',
-                                style: Theme.of(context).textTheme.bodySmall!.copyWith(
-                                  color: palette.link,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
+                          style: TextButton.styleFrom(
+                            foregroundColor: palette.link,
+                            minimumSize: Size(48.w, 48.h),
+                            padding: EdgeInsets.symmetric(horizontal: 8.w),
+                            tapTargetSize: MaterialTapTargetSize.padded,
+                          ),
+                          child: Text(
+                            '没有账号？去注册',
+                            style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ),

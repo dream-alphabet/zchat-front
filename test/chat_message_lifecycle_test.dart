@@ -133,7 +133,7 @@ void _mockPathProvider() {
       .setMockMethodCallHandler(recordChannel, (call) async => null);
 }
 
-Widget _app({int? targetMessageId}) => ScreenUtilInit(
+Widget _app({int? targetMessageId, bool group = false}) => ScreenUtilInit(
       designSize: const Size(360, 640),
       builder: (context, _) => MaterialApp(
         theme: buildLightTheme(),
@@ -148,7 +148,7 @@ Widget _app({int? targetMessageId}) => ScreenUtilInit(
                   settings: RouteSettings(
                     arguments: {
                       'contactId': 'c1',
-                      'contactType': 0,
+                      'contactType': group ? 1 : 0,
                       'sessionId': 's1',
                       'targetMessageId': ?targetMessageId,
                     },
@@ -678,5 +678,53 @@ void main() {
     await tester.pump();
     expect(messageStore.unreadCount['s1'], 1);
     expect(scroll.offset, greaterThan(50));
+  });
+
+  testWidgets('群聊人数为空时标题不显示 null', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok({
+          ..._contactJson(),
+          'contactName': '测试群',
+          'contactType': 1,
+          'memberCount': null,
+        }));
+      }
+      if (options.path == Api.getMsgList) {
+        return Future.value(
+          _ok({'pages': 1, 'total': 0, 'list': []}),
+        );
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    Get.put(MessageController());
+
+    await tester.pumpWidget(_app(group: true));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('测试群'), findsOneWidget);
+    expect(find.textContaining('(null)'), findsNothing);
   });
 }

@@ -47,6 +47,10 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
 
   // 保存二维码到相册
   void _saveToGallery() async {
+    if (_group == null) {
+      if (mounted) showPromptDialog(context, '群信息不可用，请返回重试');
+      return;
+    }
     try {
       // 判断是否有相册权限
       final status = await requestGalleryPermission();
@@ -97,6 +101,18 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
 
   // 构建主要内容
   Widget _buildMain() {
+    if (_group == null) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: 24.w),
+        child: Text(
+          '群信息不可用，请返回重试',
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            color: AppPalette.of(context).textSecondary,
+          ),
+        ),
+      );
+    }
     return Column(
       children: [
         ContactAvatar(contactId: _group?.groupId ?? '', shape: .rectangle),
@@ -129,33 +145,37 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
                 showLeftBackIcon: true,
                 showRightIcon: false,
               ),
-              _buildMain(),
-              Padding(
-                padding: EdgeInsetsGeometry.only(bottom: 20.h),
-                child: Semantics(
-                  button: true,
-                  label: '保存图片',
-                  excludeSemantics: true,
-                  onTap: _saveToGallery,
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.md.r),
+              if (_group == null)
+                Expanded(child: Center(child: _buildMain()))
+              else ...[
+                _buildMain(),
+                Padding(
+                  padding: EdgeInsetsGeometry.only(bottom: 20.h),
+                  child: Semantics(
+                    button: true,
+                    label: '保存图片',
+                    excludeSemantics: true,
                     onTap: _saveToGallery,
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: 20.w,
-                        vertical: 10.h,
-                      ),
-                      child: Text(
-                        '保存图片',
-                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                          color: palette.link,
-                          fontWeight: FontWeight.w500,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.md.r),
+                      onTap: _saveToGallery,
+                      child: Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: 20.w,
+                          vertical: 10.h,
+                        ),
+                        child: Text(
+                          '保存图片',
+                          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                            color: palette.link,
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

@@ -239,6 +239,8 @@ class _MyPageState extends State<MyPage> {
                 ),
                 Text(
                   _userController.userInfo.value?.email ?? '',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall!.copyWith(
                     color: palette.textSecondary,
                   ),
@@ -443,17 +445,31 @@ class _MyPageState extends State<MyPage> {
                           InkClick(
                             backgroundColor: palette.surface,
                             onTap: () => _toggleJoinType(!_joinTypeVerified),
-                            child: Container(
-                              height: AppSizes.listRowMinHeight.h,
-                              padding: EdgeInsets.symmetric(horizontal: 16.w),
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: AppSizes.listRowMinHeight.h,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: 16.w,
+                                  vertical: 8.h,
+                                ),
                               child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                spacing: 12.w,
                                 children: [
-                                  Text(
-                                    '加我为朋友时需要验证',
-                                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                                      color: palette.textPrimary,
+                                  Icon(
+                                    Icons.person_add_outlined,
+                                    size: 20.w,
+                                    color: AppColors.primary,
+                                  ),
+                                  Expanded(
+                                    child: Text(
+                                      '加我为朋友时需要验证',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                                        color: palette.textPrimary,
+                                      ),
                                     ),
                                   ),
                                   WeChatSwitch(
@@ -464,6 +480,7 @@ class _MyPageState extends State<MyPage> {
                                   ),
                                 ],
                               ),
+                            ),
                             ),
                           ),
                         ],

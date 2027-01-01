@@ -448,6 +448,15 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
           final (item, path) = functionList[index];
           return _buildListItem(
             onTap: () async {
+              // 群信息未返回时入口仍在渲染，避免带着 null 进入二维码页
+              if (path == RoutePath.groupQrcode && _group == null) {
+                showPromptDialog(
+                  context,
+                  '群信息尚未加载完成，请稍后重试',
+                  confirmText: '知道了',
+                );
+                return;
+              }
               // 群聊名称只有群主可以修改
               if (path == RoutePath.groupName && !isGroupOwner) {
                 showPromptDialog(context, '只有群主才可以修改', confirmText: '知道了');

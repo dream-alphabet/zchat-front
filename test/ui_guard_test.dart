@@ -282,4 +282,152 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('群信息未加载完成时点击群二维码不会进入空二维码页', (tester) async {
+    Get.testMode = true;
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    Get.put(ChatSessionStore());
+    Get.put(UserContactController());
+    Get.put(UserController());
+    final adapter = _StubAdapter();
+    final original = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    final settingsResponse = Completer<ResponseBody>();
+    adapter.handler = (options) {
+      if (options.path.contains('/group/settings/')) {
+        return settingsResponse.future;
+      }
+      return Future.value(_ok());
+    };
+    final homeKey = GlobalKey();
+    addTearDown(() {
+      request.dio.httpClientAdapter = original;
+      if (!settingsResponse.isCompleted) {
+        settingsResponse.complete(_ok({
+          'members': [],
+          'group': {
+            'groupId': 'G1',
+            'groupName': 'testgroup',
+            'groupOwnerId': 'U1',
+            'groupNotice': '',
+            'joinType': 1,
+            'status': 0,
+            'createTime': 1,
+          },
+        }));
+      }
+      Get.reset();
+    });
+    await tester.pumpWidget(
+      ScreenUtilInit(
+        designSize: const Size(360, 640),
+        builder: (context, child) => MaterialApp(
+          navigatorKey: globalNavigatorKey,
+          home: Scaffold(
+            key: homeKey,
+            body: Builder(
+              builder: (ctx) => TextButton(
+                onPressed: () => Navigator.push(
+                  ctx,
+                  MaterialPageRoute(
+                    settings: const RouteSettings(arguments: {'groupId': 'G1'}),
+                    builder: (_) => const GroupSettingPage(),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    ToastUtils.init(homeKey.currentContext!);
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('群二维码'));
+    await tester.pumpAndSettle();
+    expect(find.text('群信息尚未加载完成，请稍后重试'), findsOneWidget);
+    expect(find.text('群二维码'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('评论读屏的回复对象与界面当前联系人名一致', (tester) async {
+    Get.testMode = true;
+    Get.put(UserController());
+    final contactStore = Get.put(UserContactController());
+    contactStore.addContact(
+      0,
+      UserContactRes(
+        userId: 'U2',
+        contactId: 'U2',
+        contactType: 0,
+        status: 1,
+        createTime: 1,
+        updateTime: 1,
+        originName: 'Alice',
+      ),
+    );
+    contactStore.addContact(
+      0,
+      UserContactRes(
+        userId: 'U3',
+        contactId: 'U3',
+        contactType: 0,
+        status: 1,
+        remark: '新备注',
+        createTime: 1,
+        updateTime: 1,
+        originName: '旧昵称',
+      ),
+    );
+    final post = MomentsPostItem(
+      postId: 1,
+      userId: 'U1',
+      nickname: 'me',
+      content: 'hello',
+      visibleType: 0,
+      createTime: '2026-12-31 16:00:00',
+      liked: false,
+      mediaList: [],
+      likeList: [],
+      commentList: [
+        MomentsCommentItem(
+          id: 1,
+          postId: 1,
+          userId: 'U2',
+          nickname: 'Alice',
+          parentId: null,
+          replyToUserId: 'U3',
+          replyToNickname: '旧昵称',
+          content: '你好',
+          createTime: '2026-12-31 17:00:00',
+        ),
+      ],
+      commentCount: 1,
+    );
+    final semantics = tester.ensureSemantics();
+    await tester.pumpWidget(
+      ScreenUtilInit(
+        designSize: const Size(360, 640),
+        builder: (context, child) => MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(child: MomentsPostCard(post: post)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.bySemanticsLabel('Alice 回复 新备注: 你好，点击回复'),
+      findsOneWidget,
+    );
+    semantics.dispose();
+  });
+
 }

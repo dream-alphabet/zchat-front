@@ -172,7 +172,12 @@ class _AdaptiveAppState extends State<_AdaptiveApp>
         // 全局离线横幅；系统开启“移除动画”时关闭 Hero 共享元素动画
         builder: (context, child) => HeroMode(
           enabled: !MediaQuery.disableAnimationsOf(context),
-          child: OfflineBannerShell(child: child ?? const SizedBox.shrink()),
+          child: OfflineBannerShell(
+            onHelpTap: () {
+              globalNavigatorKey.currentState?.pushNamed(RoutePath.helpFeedback);
+            },
+            child: child ?? const SizedBox.shrink(),
+          ),
         ),
         initialRoute: RoutePath.main,
         onGenerateRoute: (settings) {

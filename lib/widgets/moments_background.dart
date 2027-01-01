@@ -74,18 +74,7 @@ class _MomentsBackgroundState extends State<MomentsBackground> {
       children: [
         // 默认深色渐变背景（图片加载失败或未上传时可见）
         Container(
-          decoration: BoxDecoration(
-            color: AppColors.mediaPlaceholder,
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                AppColors.mediaPlaceholder,
-                AppColors.mediaScrimStrong,
-              ],
-              stops: [0.9, 1.0],
-            ),
-          ),
+          color: AppColors.mediaPlaceholder,
           child: widget.hintText == null
               ? null
               : Center(
