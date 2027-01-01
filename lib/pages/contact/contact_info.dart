@@ -370,20 +370,8 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
 
   // 是否可以添加到通讯录
   bool _canAdd() {
-    // 已经是好友或者处于拉黑状态不能添加
-    return ![
-      UserContactStatusEnum.friend,
-      UserContactStatusEnum.block,
-      UserContactStatusEnum.beBlocked,
-    ].contains(_contactInfo?.contactStatus);
-  }
-
-  // 是否处于拉黑状态
-  bool _isBlocked() {
-    return [
-      UserContactStatusEnum.block,
-      UserContactStatusEnum.beBlocked,
-    ].contains(_contactInfo?.contactStatus);
+    // 已经是好友不能添加
+    return _contactInfo?.contactStatus != UserContactStatusEnum.friend;
   }
 
   // 构建底部操作区域
@@ -417,7 +405,6 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
               },
             );
           }),
-        if (_isBlocked()) _buildWarn('已拉黑'),
       ],
     );
   }

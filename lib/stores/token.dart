@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +17,28 @@ class TokenManager {
   String _token = '';
   // 登录态变化通知：离线横幅等需要随 token 清空/设置重建
   final tokenRevision = ValueNotifier<int>(0);
+  // 安全存储的写/删按调用顺序串行执行，避免 401 清理和重新登录交错删掉新 token
+  Future<void>? _storageQueue;
+
+  Future<void> _enqueueStorage(Future<void> Function() action) {
+    final previous = _storageQueue;
+    final completer = Completer<void>();
+    _storageQueue = completer.future;
+    return () async {
+      try {
+        if (previous != null) {
+          await previous;
+        }
+      } catch (_) {
+        // 上一次存储操作失败不能阻塞后续操作
+      }
+      try {
+        await action();
+      } finally {
+        completer.complete();
+      }
+    }();
+  }
 
   void _setToken(String value) {
     if (_token == value) return;
@@ -56,6 +80,12 @@ class TokenManager {
     } catch (_) {
       // 安全存储不可用（如真机 Keystore 异常）时不阻塞首屏，按未登录处理
       _setToken('');
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_tokenKey);
+        await prefs.setBool(_tokenClearedKey, true);
+      } catch (_) {}
+      return;
     }
     if (_token.isNotEmpty) {
       return;
@@ -64,12 +94,17 @@ class TokenManager {
       final prefs = await SharedPreferences.getInstance();
       final legacy = prefs.getString(_tokenKey) ?? '';
       if (legacy.isNotEmpty) {
-        _setToken(legacy);
         try {
           await _secureStorage.write(key: _tokenKey, value: legacy);
           await prefs.remove(_tokenKey);
+          _setToken(legacy);
         } catch (_) {
-          // 迁移写入失败时保留旧值，下次启动再试
+          // 迁移失败不能继续使用或保留明文 token
+          _setToken('');
+          try {
+            await prefs.remove(_tokenKey);
+            await prefs.setBool(_tokenClearedKey, true);
+          } catch (_) {}
         }
       }
     } catch (_) {
@@ -78,31 +113,33 @@ class TokenManager {
   }
 
   // 设置token：安全存储写失败时内存里的 token 仍然生效，只是下次启动需重新登录，不能卡死登录流程
-  Future<void> setToken(String token) async {
-    _setToken(token);
-    var written = false;
-    try {
-      await _secureStorage.write(key: _tokenKey, value: token);
-      written = true;
-    } catch (_) {
-      // 部分设备 Keystore 异常
-    }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (written) {
-        await prefs.remove(_tokenClearedKey);
-      } else {
-        // 写入失败：标记安全存储不可信，并尽力删掉旧 token，避免重启后读回旧账号
-        await prefs.setBool(_tokenClearedKey, true);
-        try {
-          await _secureStorage.delete(key: _tokenKey);
-        } catch (_) {
-          // 旧 token 仍可能残留，由 token_cleared 标记兜底
-        }
+  Future<void> setToken(String token) {
+    return _enqueueStorage(() async {
+      _setToken(token);
+      var written = false;
+      try {
+        await _secureStorage.write(key: _tokenKey, value: token);
+        written = true;
+      } catch (_) {
+        // 部分设备 Keystore 异常
       }
-    } catch (_) {
-      // 本地存储不可用时仅内存 token 生效
-    }
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        if (written) {
+          await prefs.remove(_tokenClearedKey);
+        } else {
+          // 写入失败：标记安全存储不可信，并尽力删掉旧 token，避免重启后读回旧账号
+          await prefs.setBool(_tokenClearedKey, true);
+          try {
+            await _secureStorage.delete(key: _tokenKey);
+          } catch (_) {
+            // 旧 token 仍可能残留，由 token_cleared 标记兜底
+          }
+        }
+      } catch (_) {
+        // 本地存储不可用时仅内存 token 生效
+      }
+    });
   }
 
   // 获取token
@@ -111,26 +148,28 @@ class TokenManager {
   }
 
   // 删除token
-  Future<void> removeToken() async {
-    _setToken('');
-    var deleted = false;
-    try {
-      await _secureStorage.delete(key: _tokenKey);
-      deleted = true;
-    } catch (_) {
-      // 删除失败时由下面的标记兜底
-    }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_tokenKey);
-      if (deleted) {
-        await prefs.remove(_tokenClearedKey);
-      } else {
-        await prefs.setBool(_tokenClearedKey, true);
+  Future<void> removeToken() {
+    return _enqueueStorage(() async {
+      _setToken('');
+      var deleted = false;
+      try {
+        await _secureStorage.delete(key: _tokenKey);
+        deleted = true;
+      } catch (_) {
+        // 删除失败时由下面的标记兜底
       }
-    } catch (_) {
-      // 本地存储不可用时仅内存 token 生效
-    }
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.remove(_tokenKey);
+        if (deleted) {
+          await prefs.remove(_tokenClearedKey);
+        } else {
+          await prefs.setBool(_tokenClearedKey, true);
+        }
+      } catch (_) {
+        // 本地存储不可用时仅内存 token 生效
+      }
+    });
   }
 
   // 文件/媒体请求统一走请求头鉴权，避免 token 出现在 URL 与访问日志里

@@ -11,8 +11,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:zchat/api/request.dart';
+import 'package:zchat/common/event_bus.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/icon.dart';
+import 'package:zchat/common/websocket.dart';
 import 'package:zchat/model/chat.dart';
 import 'package:zchat/model/enums/chat.dart';
 import 'package:zchat/pages/chat/message.dart';
@@ -108,6 +110,17 @@ Map<String, dynamic> _messageJson() => {
       'data': null,
     };
 
+Map<String, dynamic> _textMessageJson(int messageId, String content) => {
+      ..._messageJson(),
+      'messageId': messageId,
+      'messageType': MessageTypeEnum.text.type,
+      'messageContent': content,
+      'fileId': null,
+      'fileName': null,
+      'fileType': null,
+      'fileSize': null,
+    };
+
 void _mockPathProvider() {
   const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -120,11 +133,12 @@ void _mockPathProvider() {
       .setMockMethodCallHandler(recordChannel, (call) async => null);
 }
 
-Widget _app() => ScreenUtilInit(
+Widget _app({int? targetMessageId}) => ScreenUtilInit(
       designSize: const Size(360, 640),
       builder: (context, _) => MaterialApp(
         theme: buildLightTheme(),
         scaffoldMessengerKey: globalScaffoldMessengerKey,
+        navigatorObservers: [routeObserver],
         home: Scaffold(
           body: Builder(
             builder: (ctx) => TextButton(
@@ -136,6 +150,7 @@ Widget _app() => ScreenUtilInit(
                       'contactId': 'c1',
                       'contactType': 0,
                       'sessionId': 's1',
+                      'targetMessageId': ?targetMessageId,
                     },
                   ),
                   builder: (_) => const ChatMessagePage(),
@@ -150,6 +165,113 @@ Widget _app() => ScreenUtilInit(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('首次消息加载失败时保留会话未读', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgList) {
+        return Future.value(ResponseBody.fromString(
+          jsonEncode({'code': 500, 'msg': 'server error'}),
+          500,
+          headers: {
+            Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+          },
+        ));
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+    messageStore.setSessionUnreadCount('s1', 3);
+
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('消息加载失败'), findsOneWidget);
+    expect(messageStore.unreadCount['s1'], 3);
+  });
+
+  testWidgets('搜索定位滚动到加载页边缘不会退出定位或清未读', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgPageNum) {
+        return Future.value(_ok(1));
+      }
+      if (options.path == Api.getMsgList) {
+        return Future.value(_ok({
+          'pages': 2,
+          'total': 30,
+          'list': [
+            _textMessageJson(2, 'target'),
+            _textMessageJson(1, 'older'),
+          ],
+        }));
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+    messageStore.setSessionUnreadCount('s1', 3);
+
+    await tester.pumpWidget(_app(targetMessageId: 2));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('target'), findsOneWidget);
+    expect(find.text('回到最新消息'), findsOneWidget);
+
+    final listView = tester.widget<ListView>(find.byType(ListView));
+    listView.controller!.jumpTo(0);
+    await tester.pump();
+
+    expect(find.text('回到最新消息'), findsOneWidget);
+    expect(messageStore.unreadCount['s1'], 3);
+    await tester.pump(const Duration(seconds: 2));
+  });
 
   testWidgets('多文件上传中离开聊天页不抛异常且不继续发送', (tester) async {
     Get.testMode = true;
@@ -299,5 +421,124 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('重连后当前聊天页补拉漏掉的最新消息', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    var reconnected = false;
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgList) {
+        final list = reconnected
+            ? [_textMessageJson(2, 'reconnect-new')]
+            : [_textMessageJson(1, 'before-reconnect')];
+        return Future.value(
+          _ok({'pages': 1, 'total': list.length, 'list': list}),
+        );
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    Get.put(MessageController());
+
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('before-reconnect'), findsOneWidget);
+
+    reconnected = true;
+    eventBus.fire(
+      ServerMsgEvent<dynamic>(type: ServerMsgType.reconnected, msg: null),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('reconnect-new'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('从上层页面返回后历史位置收到新消息仍增加未读', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgList) {
+        final list = [
+          for (var i = 20; i >= 1; i--) _textMessageJson(i, 'history-$i'),
+        ];
+        return Future.value(
+          _ok({'pages': 1, 'total': list.length, 'list': list}),
+        );
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      removeActiveSession();
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    final listView = tester.widget<ListView>(find.byType(ListView));
+    final scroll = listView.controller!;
+    expect(scroll.position.maxScrollExtent, greaterThan(300));
+    scroll.jumpTo(scroll.position.maxScrollExtent);
+    await tester.pump();
+
+    final navigator = Navigator.of(tester.element(find.byType(ChatMessagePage)));
+    unawaited(navigator.push(MaterialPageRoute(
+      builder: (_) => const Scaffold(body: Text('cover')),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('cover'), findsOneWidget);
+    navigator.pop();
+    await tester.pumpAndSettle();
+
+    final live = _textMessageJson(99, 'live');
+    handleServerMsg(jsonEncode({
+      'type': ServerMsgType.chat,
+      'msg': live,
+    }));
+    await tester.pump();
+    expect(messageStore.unreadCount['s1'], 1);
+    expect(scroll.offset, greaterThan(50));
   });
 }

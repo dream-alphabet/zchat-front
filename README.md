@@ -11,7 +11,7 @@
 - **朋友圈**：图文发布、点赞评论、背景图、个人主页
 - **音视频通话**：基于 WebRTC 的一对一视频/语音通话（需自建 TURN 服务器）
 - **AI 机器人**：内置机器人（zchat机器人），支持多模态（文字/图片），markdown 渲染回复
-- **社交**：好友申请/验证、备注、拉黑、仅聊天、群管理（改名/公告/二维码/退群解散）
+- **社交**：好友申请/验证、备注、仅聊天、群管理（改名/公告/二维码/退群解散）
 - **工具**：扫一扫（二维码）、我的二维码、搜索（用户/群聊/聊天记录）
 
 ## 技术栈
@@ -71,7 +71,7 @@ lib/
 
 - **iOS 未经过真机测试**：当前只在 Android 真机上验证过。iOS 构建需 macOS + Xcode + CocoaPods，`Info.plist` 的权限描述（相机/麦克风/相册）已配置，但未经真机验证，如遇问题请提 issue。
 - **应用包名**：`code.dream.zchat`（Android applicationId / iOS bundle id）
-- **发布签名**：Android release 构建默认使用 debug 签名，正式发布前请在 `android/app/build.gradle.kts` 配置正式签名。
+- **发布签名**：Android release 构建从 `android/key.properties`（已忽略、不入库）读取 `storeFile`、`storePassword`、`keyAlias`、`keyPassword`；缺失时 release 构建会直接失败，debug 构建不受影响。
 - **网络**：默认使用 HTTPS/WSS，Android 禁止明文流量；自签证书 CA 已内置在 `lib/assets/certs/zchat_ca.pem`，后端证书 SAN 必须包含所用 IP/域名，否则需重新签发并同步该文件与 `android/app/src/main/res/raw/zchat_ca.crt`。
 - **音视频通话**：需要可公网访问的 TURN 服务器（见后端部署说明），否则仅局域网内可通话。
 - **图片内存**：消息列表图片按显示尺寸解码（cacheWidth），避免大图全分辨率加载。

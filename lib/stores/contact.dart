@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 import 'package:zchat/api/contact.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
+import 'package:zchat/stores/token.dart';
 
 // 联系人store
 class UserContactController extends GetxController {
@@ -17,30 +18,50 @@ class UserContactController extends GetxController {
   final groupLoadFailed = false.obs;
 
   // 获取联系人列表
-  Future<void> getUserContactList() async {
+  Future<void> getUserContactList({String? expectedToken}) async {
+    final token = expectedToken ?? tokenManager.getToken();
     userLoading.value = true;
     userLoadFailed.value = false;
     try {
-      userList.value = await getContactListApi(UserContactTypeEnum.user);
+      final list = await getContactListApi(UserContactTypeEnum.user);
+      if (tokenManager.getToken() != token) {
+        return;
+      }
+      userList.value = list;
     } catch (_) {
+      if (tokenManager.getToken() != token) {
+        return;
+      }
       userLoadFailed.value = true;
       rethrow;
     } finally {
-      userLoading.value = false;
+      if (tokenManager.getToken() == token) {
+        userLoading.value = false;
+      }
     }
   }
 
   // 获取群聊列表
-  Future<void> getGroupList() async {
+  Future<void> getGroupList({String? expectedToken}) async {
+    final token = expectedToken ?? tokenManager.getToken();
     groupLoading.value = true;
     groupLoadFailed.value = false;
     try {
-      groupList.value = await getContactListApi(UserContactTypeEnum.group);
+      final list = await getContactListApi(UserContactTypeEnum.group);
+      if (tokenManager.getToken() != token) {
+        return;
+      }
+      groupList.value = list;
     } catch (_) {
+      if (tokenManager.getToken() != token) {
+        return;
+      }
       groupLoadFailed.value = true;
       rethrow;
     } finally {
-      groupLoading.value = false;
+      if (tokenManager.getToken() == token) {
+        groupLoading.value = false;
+      }
     }
   }
 

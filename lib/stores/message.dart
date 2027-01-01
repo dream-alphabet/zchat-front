@@ -16,8 +16,13 @@ class MessageController extends GetxController {
   final chatUnreadTotal = 0.obs;
   // 通讯录总未读数量
   final contactUnreadTotal = 0.obs;
-  // 发现总未读数量
-  final discoverUnreadTotal = 0.obs;
+  // 每个会话客户端已计入未读/已读的最大服务端消息 id
+  final Map<String, int> _seenMessageIds = {};
+  int? _lastContactApplyId;
+  // 本次运行内每个会话的已读版本；用于丢弃在聊天页清未读前发出的旧未读同步响应
+  final Map<String, int> _sessionReadEpochs = {};
+  // 登录态代次：登出/切换账号后丢弃登出前发出的未读同步响应
+  int _authGeneration = 0;
 
   @override
   void onInit() {
@@ -47,16 +52,22 @@ class MessageController extends GetxController {
     } else {
       otherUnreadCount = RxMap<String, int>();
     }
+    final seen = _storage.read('seenMessageIds');
+    if (seen is Map) {
+      seen.forEach((key, value) {
+        if (key is String && value is num && value > 0) {
+          _seenMessageIds[key] = value.toInt();
+        }
+      });
+    }
+    final applyId = _storage.read('lastContactApplyId');
+    if (applyId is num && applyId > 0) {
+      _lastContactApplyId = applyId.toInt();
+    }
     // 第一次计算
     chatUnreadTotal.value = _calcChatUnreadTotal();
     contactUnreadTotal.value = otherUnreadCount.keys.fold(0, (sum, key) {
       if ([UnreadType.contactApply].contains(key)) {
-        return sum + otherUnreadCount[key]!;
-      }
-      return sum;
-    });
-    discoverUnreadTotal.value = otherUnreadCount.keys.fold(0, (sum, key) {
-      if ([UnreadType.share].contains(key)) {
         return sum + otherUnreadCount[key]!;
       }
       return sum;
@@ -78,14 +89,62 @@ class MessageController extends GetxController {
         }
         return sum;
       });
-      discoverUnreadTotal.value = otherUnreadCount.keys.fold(0, (sum, key) {
-        if ([UnreadType.share].contains(key)) {
-          return sum + otherUnreadCount[key]!;
-        }
-        return sum;
-      });
       _storage.write('otherUnreadCount', otherUnreadCount);
     });
+  }
+
+  Map<String, int> get seenMessageIds => Map<String, int>.of(_seenMessageIds);
+  int? get lastContactApplyId => _lastContactApplyId;
+  Map<String, int> get sessionReadEpochs => Map<String, int>.of(_sessionReadEpochs);
+  int get authGeneration => _authGeneration;
+
+  void _bumpReadEpoch(String key) {
+    _sessionReadEpochs[key] = (_sessionReadEpochs[key] ?? 0) + 1;
+  }
+
+  void noteSessionMessage(String sessionId, int? messageId) {
+    if (sessionId.isEmpty || messageId == null || messageId <= 0) return;
+    final current = _seenMessageIds[sessionId] ?? 0;
+    if (messageId <= current) return;
+    if (_seenMessageIds.containsKey(sessionId)) {
+      _seenMessageIds.remove(sessionId);
+    } else if (_seenMessageIds.length >= 1000) {
+      _seenMessageIds.remove(_seenMessageIds.keys.first);
+    }
+    _seenMessageIds[sessionId] = messageId;
+    _storage.write('seenMessageIds', _seenMessageIds);
+  }
+
+  void noteContactApplyId(int? applyId) {
+    if (applyId == null || applyId <= 0) return;
+    if (_lastContactApplyId != null && applyId <= _lastContactApplyId!) return;
+    _lastContactApplyId = applyId;
+    _storage.write('lastContactApplyId', applyId);
+  }
+
+  void applyUnreadSync(
+    List<dynamic> items, [
+    Map<String, int>? requestEpochs,
+  ]) {
+    for (final raw in items) {
+      if (raw is! Map) continue;
+      final sessionId = raw['sessionId'];
+      final count = (raw['unreadCount'] as num?)?.toInt() ?? 0;
+      if (sessionId is! String || sessionId.isEmpty || count <= 0) continue;
+      if (requestEpochs != null &&
+          (requestEpochs[sessionId] ?? 0) !=
+              (_sessionReadEpochs[sessionId] ?? 0)) {
+        continue;
+      }
+      final lastId = (raw['lastMessageId'] as num?)?.toInt();
+      if (sessionId == UnreadType.contactApply) {
+        addUnreadCountByStep(sessionId, count);
+        noteContactApplyId(lastId);
+      } else {
+        addSessionUnreadCountByStep(sessionId, count);
+        noteSessionMessage(sessionId, lastId);
+      }
+    }
   }
 
   // 计算聊天总未读（免打扰会话的未读不计入tab角标，参考微信）
@@ -120,15 +179,25 @@ class MessageController extends GetxController {
 
   // 清零指定会话未读消息数量
   void clearSessionUnreadCount(String sessionId) {
+    _bumpReadEpoch(sessionId);
     unreadCount[sessionId] = 0;
   }
 
   // 会话列表刷新后清掉已不存在会话的未读，避免离线期间被删除/退出的会话红点永远残留
   void retainSessionUnreadCounts(Iterable<String> sessionIds) {
-    final staleIds = staleUnreadSessionIds(unreadCount.keys, sessionIds);
-    if (staleIds.isEmpty) return;
+    final valid = sessionIds.toSet();
+    final staleIds = staleUnreadSessionIds(unreadCount.keys, valid);
     for (final id in staleIds) {
+      _bumpReadEpoch(id);
       unreadCount.remove(id);
+    }
+    final staleSeen = _seenMessageIds.keys.where((id) => !valid.contains(id)).toList();
+    if (staleSeen.isNotEmpty) {
+      for (final id in staleSeen) {
+        _bumpReadEpoch(id);
+        _seenMessageIds.remove(id);
+      }
+      _storage.write('seenMessageIds', _seenMessageIds);
     }
     chatUnreadTotal.value = _calcChatUnreadTotal();
   }
@@ -150,15 +219,22 @@ class MessageController extends GetxController {
 
   // 清零指定消息类型未读数量
   void clearUnreadCount(String unreadType) {
+    _bumpReadEpoch(unreadType);
     otherUnreadCount[unreadType] = 0;
   }
 
   // 退出登录/切换账号时清空本地未读缓存，避免下一个账号看到上一个账号的红点
   void resetForLogout() {
+    _authGeneration++;
     unreadCount.clear();
     otherUnreadCount.clear();
+    _seenMessageIds.clear();
+    _lastContactApplyId = null;
+    _sessionReadEpochs.clear();
     _storage.remove('unreadCount');
     _storage.remove('otherUnreadCount');
+    _storage.remove('seenMessageIds');
+    _storage.remove('lastContactApplyId');
   }
 }
 
@@ -166,6 +242,4 @@ class MessageController extends GetxController {
 class UnreadType {
   // 联系人申请
   static final contactApply = 'contactApply';
-  // 朋友圈
-  static final share = 'share';
 }

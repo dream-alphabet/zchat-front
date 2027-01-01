@@ -4,6 +4,21 @@ import 'package:zchat/common/constants.dart';
 import 'package:zchat/model/chat.dart';
 import 'package:zchat/model/common.dart';
 
+// 按客户端游标同步未读数（聊天消息 + 好友申请）
+Future<List<dynamic>> syncUnreadCountsApi(
+  Map<String, int> cursors,
+  int? lastApplyId,
+) async {
+  final data = await request.post(
+    Api.unreadSync,
+    data: {
+      'cursors': cursors,
+      if (lastApplyId != null) 'lastApplyId': lastApplyId,
+    },
+  );
+  return List<dynamic>.from((data as List?) ?? const []);
+}
+
 // 获取会话列表
 Future<List<ChatSessionRes>> getChatSessionListApi() async {
   final list = List.from(await request.get(Api.getChatSessionList));

@@ -79,6 +79,7 @@ class Api {
   static const searchContact = '/contact/search';
   static const delContact = '/contact/delete';
   static const getChatSessionList = '/chat/session/list';
+  static const unreadSync = '/chat/unread/sync';
   static const sendMessage = '/chat/send';
   static const recallMessage = '/chat/message/recall/';
   static const getMsgList = '/chat/message/list';

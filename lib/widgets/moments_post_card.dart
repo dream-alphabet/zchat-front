@@ -227,6 +227,32 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             ? post.commentCount - removed
             : 0;
       });
+      // 删除评论会让后面的评论前移；超过一页时重拉最新一页并重置页码，避免下次加载更多跳项
+      if (post.commentCount > 50) {
+        await _reloadLatestComments();
+      }
+    } catch (_) {
+      // request.dart 已弹提示
+    }
+  }
+
+  Future<void> _reloadLatestComments() async {
+    try {
+      final res = await getMomentsCommentsApi(
+        postId: post.postId,
+        page: 1,
+        pageSize: 50,
+      );
+      if (!mounted) return;
+      setState(() {
+        post.commentList
+          ..clear()
+          ..addAll(List<MomentsCommentItem>.from(res.list));
+        if (res.total > 0) {
+          post.commentCount = res.total;
+        }
+        _commentPage = 1;
+      });
     } catch (_) {
       // request.dart 已弹提示
     }

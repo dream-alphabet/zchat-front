@@ -10,7 +10,6 @@ import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/request_seq.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/moments.dart';
-import 'package:zchat/stores/message.dart';
 import 'package:zchat/stores/token.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/chat_blank.dart';
@@ -102,13 +101,6 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
   @override
   void initState() {
     super.initState();
-    if (widget.isMain) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (Get.isRegistered<MessageController>()) {
-          Get.find<MessageController>().clearUnreadCount(UnreadType.share);
-        }
-      });
-    }
     _scrollController.addListener(_onScroll);
     _loadData();
   }
@@ -175,7 +167,12 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
           : await getUserTimelineApi(userId: _targetUserId, page: _page + 1);
       if (!mounted || !_requestSeq.isCurrent(seq)) return;
       setState(() {
-        _posts.addAll(List<MomentsPostItem>.from(res.list));
+        // 刷新期间有新动态时 offset 分页会整体下移，追加时按 postId 去重
+        final existingIds = _posts.map((post) => post.postId).toSet();
+        _posts.addAll(
+          List<MomentsPostItem>.from(res.list)
+              .where((post) => !existingIds.contains(post.postId)),
+        );
         _page++;
         _hasMore = _page < res.pages;
       });

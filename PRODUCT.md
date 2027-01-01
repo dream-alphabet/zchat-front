@@ -12,7 +12,7 @@ adaptive
 
 ## Product Purpose
 
-zchat 是一个自建服务端的即时通讯客户端：单聊与群聊（文字、图片、视频、文件、语音、合并转发、多选与搜索定位）、实时 WebSocket 推送、联系人关系（好友申请、备注、仅聊天、拉黑）、朋友圈（图文、点赞评论、背景图）、基于 WebRTC 的一对一语音/视频通话，以及内置 AI 机器人。产品用于向普通用户提供完整、可控的聊天体验，后端自部署、数据自有。
+zchat 是一个自建服务端的即时通讯客户端：单聊与群聊（文字、图片、视频、文件、语音、合并转发、多选与搜索定位）、实时 WebSocket 推送、联系人关系（好友申请、备注、仅聊天）、朋友圈（图文、点赞评论、背景图）、基于 WebRTC 的一对一语音/视频通话，以及内置 AI 机器人。产品用于向普通用户提供完整、可控的聊天体验，后端自部署、数据自有。
 
 ## Positioning
 
@@ -29,7 +29,7 @@ zchat 是一个自建服务端的即时通讯客户端：单聊与群聊（文�
 ## Capabilities and Constraints
 
 - 已实现：登录/注册（邮箱+验证码）、会话列表、聊天页（文本/图片/视频/文件/语音/名片/聊天记录/合并转发）、多选与转发、消息撤回（5 分钟）、联系人搜索与申请、群聊与群管理（名称/公告/成员/二维码/解散）、朋友圈发布与互动、扫一扫与我的二维码、一对一语音/视频通话、AI 机器人（多模态、Markdown 回复、10 条/分钟限流）。
-- 技术约束：Flutter + GetX + dio + web_socket_channel + flutter_screenutil；Android minSdk 24，iOS 部署目标 13.0；Android release 目前使用 debug 签名。
+- 技术约束：Flutter + GetX + dio + web_socket_channel + flutter_screenutil；Android minSdk 24，iOS 部署目标 13.0；Android release 从 `android/key.properties` 读取正式签名配置，缺失时构建失败。
 - 协议耦合：前端 `lib/model/enums/` 与后端 `entity/enums/` 必须同步；`test/smoke_test.dart` 有枚举一致性断言。
 - iOS 未在真机验证；仅 Android 真机验证过。
 - 待决：是否补齐 iOS 真机验证、是否发布到应用商店。

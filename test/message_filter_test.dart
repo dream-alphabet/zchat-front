@@ -43,11 +43,152 @@ void main() {
     expect(isMessageInSession(message(sessionId: 's2'), 's1'), isFalse);
   });
 
+  test('GetStorage 就绪后 MessageController 恢复持久化未读数', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel,
+            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+    await GetStorage.init();
+    final storage = GetStorage();
+    await storage.write('unreadCount', {'s1': 3});
+    await storage.write('otherUnreadCount', {'contactApply': 2});
+    Get.put(ChatSessionStore());
+    final controller = Get.put(MessageController());
+
+    expect(controller.unreadCount['s1'], 3);
+    expect(controller.otherUnreadCount['contactApply'], 2);
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    Get.reset();
+  });
+
   test('通话页只接收当前对端发来的 RTC 信令', () {
     // 4 是 RTC_SIGNAL 类型
     expect(isRtcSignalFromPeer(message(messageType: 4, sendUserId: 'U2'), 'U2'), isTrue);
     expect(isRtcSignalFromPeer(message(messageType: 4, sendUserId: 'U3'), 'U2'), isFalse);
     expect(isRtcSignalFromPeer(message(messageType: 0, sendUserId: 'U2'), 'U2'), isFalse);
+  });
+
+  test('游标未读同步累加计数并推进会话和申请游标', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel,
+            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+    await GetStorage.init();
+    final storage = GetStorage();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    await storage.remove('lastContactApplyId');
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+    messageStore.setSessionUnreadCount('s1', 2);
+
+    messageStore.applyUnreadSync([
+      {'sessionId': 's1', 'unreadCount': 2, 'lastMessageId': 123},
+      {
+        'sessionId': UnreadType.contactApply,
+        'unreadCount': 1,
+        'lastMessageId': 77,
+      },
+    ]);
+
+    expect(messageStore.unreadCount['s1'], 4);
+    expect(messageStore.otherUnreadCount[UnreadType.contactApply], 1);
+    expect(messageStore.seenMessageIds['s1'], 123);
+    expect(messageStore.lastContactApplyId, 77);
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    await storage.remove('lastContactApplyId');
+    Get.reset();
+  });
+
+  test('已读后的旧未读同步响应不会重新加回未读', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel,
+            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+    await GetStorage.init();
+    final storage = GetStorage();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    await storage.remove('lastContactApplyId');
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+    messageStore.setSessionUnreadCount('s1', 2);
+    final requestEpochs = messageStore.sessionReadEpochs;
+    messageStore.clearSessionUnreadCount('s1');
+
+    messageStore.applyUnreadSync([
+      {'sessionId': 's1', 'unreadCount': 2, 'lastMessageId': 123},
+    ], requestEpochs);
+
+    expect(messageStore.unreadCount['s1'], 0);
+    await storage.remove('unreadCount');
+    await storage.remove('seenMessageIds');
+    Get.reset();
+  });
+
+  test('会话列表刷新清理失效游标，游标最多保留1000个会话', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel,
+            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+    await GetStorage.init();
+    final storage = GetStorage();
+    await storage.remove('seenMessageIds');
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+    messageStore.noteSessionMessage('stale', 1);
+    messageStore.noteSessionMessage('keep', 2);
+
+    messageStore.retainSessionUnreadCounts(['keep']);
+    expect(messageStore.seenMessageIds.containsKey('stale'), isFalse);
+    for (var i = 0; i < 1100; i++) {
+      messageStore.noteSessionMessage('s$i', i + 1);
+    }
+    expect(messageStore.seenMessageIds.length, 1000);
+    await storage.remove('seenMessageIds');
+    Get.reset();
+  });
+
+  test('删除会话和登出会让在途未读同步响应失效', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel,
+            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+    await GetStorage.init();
+    final storage = GetStorage();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    await storage.remove('lastContactApplyId');
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+    messageStore.setSessionUnreadCount('s1', 2);
+    final requestEpochs = messageStore.sessionReadEpochs;
+    messageStore.retainSessionUnreadCounts([]);
+
+    messageStore.applyUnreadSync([
+      {'sessionId': 's1', 'unreadCount': 2, 'lastMessageId': 5},
+    ], requestEpochs);
+    expect(messageStore.unreadCount['s1'], isNull);
+
+    final generation = messageStore.authGeneration;
+    messageStore.resetForLogout();
+    expect(messageStore.authGeneration, generation + 1);
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    await storage.remove('lastContactApplyId');
+    Get.reset();
   });
 
   test('撤回旧消息不更新会话预览', () {
@@ -98,6 +239,119 @@ void main() {
 
     expect(sessionStore.sessionList.single.lastReceiveTime, 1700000000000);
     removeActiveSession();
+    Get.reset();
+  });
+
+  test('撤回通知不增加会话未读', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel,
+            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+    await GetStorage.init();
+    final sessionStore = Get.put(ChatSessionStore());
+    Get.put(UserContactController());
+    Get.put(UserController());
+    final messageStore = Get.put(MessageController());
+    sessionStore.addSession(ChatSessionRes(
+      sessionId: 's1',
+      contactId: 'U2',
+      contactType: 0,
+      originName: '张三',
+      lastMessage: '',
+      lastReceiveTime: 100,
+    ));
+    removeActiveSession();
+
+    handleServerMsg(jsonEncode({
+      'type': ServerMsgType.recallMessage,
+      'msg': {
+        'messageId': 1,
+        'sessionId': 's1',
+        'messageType': 0,
+        'messageContent': '',
+        'sendUserId': 'U2',
+        'sendUserNickname': '张三',
+        'sendTime': 1700000000000,
+        'contactId': 'U2',
+        'contactName': '',
+        'contactType': 0,
+        'status': 2,
+      },
+    }));
+    await Future<void>.delayed(Duration.zero);
+
+    expect(messageStore.unreadCount['s1'] ?? 0, 0);
+    Get.reset();
+  });
+
+  test('当前会话停在历史位置时新消息仍增加未读，回到底部后恢复不增加', () async {
+    Get.testMode = true;
+    const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel,
+            (call) async => Directory.systemTemp.createTempSync('zchat_test_').path);
+    await GetStorage.init();
+    final storage = GetStorage();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
+    final sessionStore = Get.put(ChatSessionStore());
+    Get.put(UserContactController());
+    Get.put(UserController());
+    final messageStore = Get.put(MessageController());
+    sessionStore.addSession(ChatSessionRes(
+      sessionId: 's1',
+      contactId: 'U2',
+      contactType: 0,
+      originName: '张三',
+      lastMessage: '',
+      lastReceiveTime: 100,
+    ));
+    setActiveSession('s1', atLatest: false);
+    handleServerMsg(jsonEncode({
+      'type': ServerMsgType.chat,
+      'msg': {
+        'messageId': 5,
+        'sessionId': 's1',
+        'messageType': 0,
+        'messageContent': 'new',
+        'sendUserId': 'U2',
+        'sendUserNickname': '张三',
+        'sendTime': 1700000000000,
+        'contactId': 'U2',
+        'contactName': '',
+        'contactType': 0,
+        'status': 1,
+      },
+    }));
+    await Future<void>.delayed(Duration.zero);
+    expect(messageStore.unreadCount['s1'], 1);
+
+    setActiveSessionAtLatest(true);
+    messageStore.clearSessionUnreadCount('s1');
+    handleServerMsg(jsonEncode({
+      'type': ServerMsgType.chat,
+      'msg': {
+        'messageId': 6,
+        'sessionId': 's1',
+        'messageType': 0,
+        'messageContent': 'newer',
+        'sendUserId': 'U2',
+        'sendUserNickname': '张三',
+        'sendTime': 1700000000001,
+        'contactId': 'U2',
+        'contactName': '',
+        'contactType': 0,
+        'status': 1,
+      },
+    }));
+    await Future<void>.delayed(Duration.zero);
+    expect(messageStore.unreadCount['s1'], 0);
+    removeActiveSession();
+    await storage.remove('unreadCount');
+    await storage.remove('otherUnreadCount');
+    await storage.remove('seenMessageIds');
     Get.reset();
   });
 

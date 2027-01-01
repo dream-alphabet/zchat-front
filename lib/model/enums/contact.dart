@@ -8,10 +8,6 @@ class UserContactStatusEnum {
   static const delete = 2;
   // 被好友删除
   static const beDeleted = 3;
-  // 已拉黑好友
-  static const block = 4;
-  // 被好友拉黑
-  static const beBlocked = 5;
 }
 
 // 联系人类型枚举

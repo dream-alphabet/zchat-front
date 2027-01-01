@@ -337,6 +337,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
 
   // 首次加载失败（用于展示重试按钮，和"确实没有消息"区分）
   bool _loadFailed = false;
+  // 当前会话至少成功加载过一页消息后，才允许清除本地未读
+  bool _messagesLoaded = false;
 
   // 消息列表请求序号，旧请求晚到时丢弃，避免与清空重载/定位互相覆盖
   int _msgRequestSeq = 0;
@@ -819,10 +821,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         _syncDraftAfterSessionResolved();
         _targetMessageId = params['targetMessageId'] as int?;
         // 设置当前活跃会话id
-        setActiveSession(_sessionId);
-        // 清空当前会话消息未读数量
-        // 不能在build之前清空因为Obx在build之前重构会有问题，这里因为Future.microtask所以没有问题
-        _messageStore.clearSessionUnreadCount(_sessionId);
+        setActiveSession(
+          _sessionId,
+          atLatest: _targetMessageId == null || _targetMessageId! <= 0,
+        );
         _getContactInfo();
         // 搜索跳转定位模式：从目标消息所在页加载并定位
         if (_targetMessageId != null && _targetMessageId! > 0) {
@@ -833,10 +835,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           });
         }
         _msgListController.addListener(() {
-          // 定位模式下滚动到最顶部（最新消息）时自动退出定位模式
-          if (_isLocated && _msgListController.offset < 50.w) {
-            setState(() => _isLocated = false);
-          }
+          _syncActiveSessionAtLatest();
           // 当用户滚动到最旧的一条消息时才加载更多历史消息
           // reverse列表中 extentAfter=0 意味着已经滑到底部(最旧消息)
           if (_msgListController.position.extentAfter < 1) {
@@ -847,6 +846,13 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     });
     // 监听服务器推送消息事件
     _streamSubscription = eventBus.on<ServerMsgEvent>().listen((event) {
+      // WebSocket 重连成功：当前聊天页补拉断线期间漏掉的最新消息
+      if (event.type == ServerMsgType.reconnected) {
+        if (_contactId.isNotEmpty && _sessionId.isNotEmpty && !_isLocated) {
+          unawaited(_getMsgList(latest: true));
+        }
+        return;
+      }
       // 群聊解散
       if (event.type == ServerMsgType.dissolveGroup) {
         final message = event.msg as ChatMessageRes;
@@ -990,9 +996,12 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   }
 
   // 获取消息列表，返回是否加载成功（失败时调用方不再继续翻页）
-  Future<bool> _getMsgList({bool clear = false, int? page}) async {
+  Future<bool> _getMsgList({bool clear = false, bool latest = false, int? page}) async {
     // 清空重载（回到最新/定位）必须绕开旧的 _hasMore 和 _isLoading 状态
-    if (!clear && (_isLoading || !_hasMore)) {
+    if (!clear && !latest && (_isLoading || !_hasMore)) {
+      return false;
+    }
+    if (latest && (_contactId.isEmpty || _sessionId.isEmpty)) {
       return false;
     }
     final requestSeq = ++_msgRequestSeq;
@@ -1007,7 +1016,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         _hasMore = true;
       }
       // 如果已经存在消息，游标取最旧的服务端消息（本地占位消息的负 id 不参与分页）
-      _maxMessageId = lastServerMessageId(_msgList);
+      // 重连补拉最新一页时传 null 游标，且不清空本地失败/待发送消息
+      _maxMessageId = latest ? null : lastServerMessageId(_msgList);
       final res = await getMessageListApi(
         GetMsgListReq(
           page: page ?? _page,
@@ -1020,6 +1030,21 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       _loadFailed = false;
       final list = res.list.map((msg) => ChatMessageRes.fromJson(msg)).toList();
       _dropFailedDraftsFoundInHistory(list);
+      // 搜索定位只加载旧消息页，不能把会话标成已读；回到最新页并加载成功后再清未读
+      if (!_isLocated) {
+        for (final msg in list) {
+          _messageStore.noteSessionMessage(_sessionId, msg.messageId);
+        }
+        _messagesLoaded = true;
+        _markSessionRead();
+      }
+      if (latest) {
+        if (list.isNotEmpty) {
+          _msgList = mergeMessagesById(_msgList, list);
+        }
+        setState(() {});
+        return true;
+      }
       if (list.isEmpty) {
         _hasMore = false;
         setState(() {});
@@ -1075,6 +1100,30 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   }
 
   // 获取联系人信息
+  void _markSessionRead() {
+    if (_messagesLoaded &&
+        !_isLocated &&
+        activeSessionAtLatest &&
+        _sessionId.isNotEmpty) {
+      _messageStore.clearSessionUnreadCount(_sessionId);
+    }
+  }
+
+  bool get _isAtLatest =>
+      !_isLocated &&
+      (!_msgListController.hasClients || _msgListController.offset < 50.w);
+
+  void _syncActiveSessionAtLatest() {
+    if (_sessionId.isEmpty || activeSessionId != _sessionId) {
+      return;
+    }
+    final atLatest = _isAtLatest;
+    setActiveSessionAtLatest(atLatest);
+    if (atLatest) {
+      _markSessionRead();
+    }
+  }
+
   Future<void> _getContactInfo() async {
     try {
       final contactInfo = await getContactInfoApi(_contactId);
@@ -1089,8 +1138,14 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       // 群聊从联系人列表进入时可能还没加载会话列表，先用联系人接口返回的 sessionId 兜底
       if (_sessionId.isEmpty && contactInfo.sessionId.isNotEmpty) {
         _sessionId = contactInfo.sessionId;
-        setActiveSession(_sessionId);
-        _messageStore.clearSessionUnreadCount(_sessionId);
+        final atLatest = _isAtLatest;
+        setActiveSession(_sessionId, atLatest: atLatest);
+        if (!_isLocated) {
+          for (final msg in _msgList) {
+            _messageStore.noteSessionMessage(_sessionId, msg.messageId);
+          }
+        }
+        _markSessionRead();
         _syncDraftAfterSessionResolved();
       }
       setState(() {});
@@ -1136,6 +1191,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   // 定位到指定消息（从目标消息所在页开始加载）
   Future<void> _loadAroundMessage(int targetMessageId) async {
     setState(() => _isLocated = true);
+    setActiveSessionAtLatest(false);
     try {
       // 目标消息所在页码（按消息id倒序分页）
       var pageNum = await getMsgPageNumApi(targetMessageId, _pageSize);
@@ -1174,7 +1230,16 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       if (!mounted) return;
       setState(() => _isLocated = false);
       _maxMessageId = null;
-      await _getMsgList();
+      final ok = await _getMsgList();
+      if (!ok && mounted) {
+        setState(() => _isLocated = true);
+        setActiveSessionAtLatest(false);
+        return;
+      }
+      if (mounted) {
+        setActiveSessionAtLatest(true);
+        _markSessionRead();
+      }
       _scrollToBottom();
     }
   }
@@ -1210,7 +1275,17 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       _highlightMessageId = null;
     });
     _maxMessageId = null;
-    await _getMsgList(clear: true);
+    final ok = await _getMsgList(clear: true);
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _isLocated = true);
+      setActiveSessionAtLatest(false);
+      return;
+    }
+    if (mounted) {
+      setActiveSessionAtLatest(true);
+      _markSessionRead();
+    }
     _scrollToBottom();
   }
 
@@ -2646,7 +2721,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   @override
   void didPopNext() {
     if (mounted && _sessionId.isNotEmpty) {
-      setActiveSession(_sessionId);
+      final atLatest = _isAtLatest;
+      setActiveSession(_sessionId, atLatest: atLatest);
+      if (atLatest) {
+        _markSessionRead();
+      }
     }
   }
 

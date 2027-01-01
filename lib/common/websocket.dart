@@ -5,6 +5,7 @@ import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
+import 'package:zchat/api/chat.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/event_bus.dart';
 import 'package:zchat/common/message.dart';
@@ -309,6 +310,7 @@ void _handleChatMsg(dynamic msg) {
   final messageStore = Get.find<MessageController>();
   // 会话store
   final sessionStore = Get.find<ChatSessionStore>();
+  messageStore.noteSessionMessage(message.sessionId, message.messageId);
   // 用户store
   final userController = Get.find<UserController>();
   // 联系人store
@@ -367,6 +369,11 @@ void _handleChatMsg(dynamic msg) {
           },
         );
       }
+    } else if (message.sessionId == activeSessionId &&
+        !activeSessionAtLatest &&
+        message.sendUserId != userController.userInfo.value?.userId) {
+      // 当前聊天页停在历史消息或搜索定位页时，新消息仍未读
+      messageStore.addSessionUnreadCount(sessionId);
     }
     // 更新会话的lastMessage和lastReceiveTime
     sessionStore.updateLastMessage(sessionId, messageContent, message.sendTime);
@@ -428,6 +435,7 @@ void _handleContactApply(dynamic msg) {
   final apply = ContactApplyRes.fromJson(msg);
   // 消息store
   final messageStore = Get.find<MessageController>();
+  messageStore.noteContactApplyId(apply.applyId);
   // 如果不在联系人申请页面，不需要发送eventBus(因为也收不到)，消息提示即可
   if (activeSessionId != UnreadType.contactApply) {
     MessageUtils.show(
@@ -461,28 +469,10 @@ void _handleAddContact(dynamic msg) {
   sessionStore.addSession(message.session);
 }
 
-// 处理更新消息未读数量
-void _handleUnreadCount(List<dynamic> msg) {
-  // 消息store
-  final messageStore = Get.find<MessageController>();
-  for (final item in msg) {
-    final sessionId = item['sessionId'];
-    final unreadCount = item['unreadCount'];
-    // 服务端下发的是当前未读总数，覆盖本地值（重连重复下发不能累加）
-    if ([UnreadType.contactApply, UnreadType.share].contains(sessionId)) {
-      messageStore.setUnreadCount(sessionId, unreadCount);
-    } else {
-      messageStore.setSessionUnreadCount(sessionId, unreadCount);
-    }
-  }
-}
-
 // 处理撤回消息
 void _handleRecallMessage(dynamic msg) {
   final message = ChatMessageRes.fromJson(msg);
   final userController = Get.find<UserController>();
-  // 消息store
-  final messageStore = Get.find<MessageController>();
   // 会话store
   final sessionStore = Get.find<ChatSessionStore>();
   // 联系人store
@@ -518,8 +508,6 @@ void _handleRecallMessage(dynamic msg) {
         ? message.contactId
         : message.sendUserId;
     final contact = userContactController.getUserContact(contactId ?? '');
-    // 新增未读数量
-    messageStore.addSessionUnreadCount(sessionId);
     // 免打扰会话和普通消息一样不弹提示
     if (contact?.disturb != DisturbStatusEnum.open) {
       // 展示消息提示
@@ -666,6 +654,7 @@ void _refreshKnownProfiles() {
 
 // 应用数据同步：首载与 WS 重连共用，并发调用合并为一次
 Future<void>? _appDataSyncFuture;
+String? _appDataSyncToken;
 // 本次登录是否已处理首次 WS 连接（首次列表由 MainPage 加载，避免重复请求）
 bool _firstOpenHandled = false;
 // 联系人/会话成员变更计数：推送到达时递增，用于发现拉取列表期间发生的并发变更
@@ -674,41 +663,87 @@ int _rosterEpoch = 0;
 bool _lastSyncOk = false;
 
 Future<void> syncAppData() {
-  return _appDataSyncFuture ??= _doSyncAppData().whenComplete(() {
-    _appDataSyncFuture = null;
+  final token = tokenManager.getToken();
+  if (token.isEmpty) {
+    return Future.value();
+  }
+  final existing = _appDataSyncFuture;
+  if (existing != null && _appDataSyncToken == token) {
+    return existing;
+  }
+  late final Future<void> future;
+  future = _doSyncAppData().whenComplete(() {
+    if (identical(_appDataSyncFuture, future)) {
+      _appDataSyncFuture = null;
+      _appDataSyncToken = null;
+    }
   });
+  _appDataSyncFuture = future;
+  _appDataSyncToken = token;
+  return future;
 }
 
 // 同步用户信息、联系人、群、会话，补偿离线期间错过的 ADD_CONTACT/DELETE_CONTACT 等推送
 Future<void> _doSyncAppData() async {
+  final syncToken = tokenManager.getToken();
+  if (syncToken.isEmpty) {
+    return;
+  }
+  bool authUnchanged() => tokenManager.getToken() == syncToken;
   var ok = true;
   if (Get.isRegistered<UserController>()) {
-    await Get.find<UserController>().getUserInfo().catchError((_) {
+    await Get.find<UserController>().getUserInfo(expectedToken: syncToken).catchError((_) {
       ok = false;
     });
+    if (!authUnchanged()) return;
   }
   // 拉取联系人/群/会话期间若有推送改动了名单，整表响应可能是旧数据，重拉一次避免覆盖掉新变更
   for (var attempt = 0; attempt < 3; attempt++) {
     final epoch = _rosterEpoch;
     if (Get.isRegistered<UserContactController>()) {
       final store = Get.find<UserContactController>();
-      await store.getUserContactList().catchError((_) {
+      await store.getUserContactList(expectedToken: syncToken).catchError((_) {
         ok = false;
       });
-      await store.getGroupList().catchError((_) {
+      if (!authUnchanged()) return;
+      await store.getGroupList(expectedToken: syncToken).catchError((_) {
         ok = false;
       });
+      if (!authUnchanged()) return;
     }
     if (Get.isRegistered<ChatSessionStore>()) {
-      await Get.find<ChatSessionStore>().getSessionList().catchError((_) {
+      await Get.find<ChatSessionStore>().getSessionList(expectedToken: syncToken).catchError((_) {
         ok = false;
       });
+      if (!authUnchanged()) return;
     }
     if (epoch == _rosterEpoch) {
       break;
     }
   }
-  _lastSyncOk = ok;
+  // 聊天消息和好友申请用客户端游标统计未同步的部分，避免快速重连跳过同时间戳批次
+  if (Get.isRegistered<MessageController>()) {
+    if (!authUnchanged()) return;
+    final messageStore = Get.find<MessageController>();
+    final requestReadEpochs = messageStore.sessionReadEpochs;
+    final requestAuthGeneration = messageStore.authGeneration;
+    try {
+      final items = await syncUnreadCountsApi(
+        messageStore.seenMessageIds,
+        messageStore.lastContactApplyId,
+      );
+      if (authUnchanged() &&
+          messageStore.authGeneration == requestAuthGeneration) {
+        messageStore.applyUnreadSync(items, requestReadEpochs);
+      }
+    } catch (_) {
+      if (!authUnchanged()) return;
+      ok = false;
+    }
+  }
+  if (authUnchanged()) {
+    _lastSyncOk = ok;
+  }
 }
 
 // 处理删除联系人/退出群聊
@@ -734,7 +769,6 @@ void handleServerMsg(dynamic msg) {
   }
   try {
     final serverMsg = ServerMsgEvent.fromJson(jsonDecode(msg));
-    print('服务器推送的消息: $serverMsg');
     // 聊天消息
     if (serverMsg.type == ServerMsgType.chat) {
       _handleChatMsg(serverMsg.msg);
@@ -744,9 +778,6 @@ void handleServerMsg(dynamic msg) {
     } else if (serverMsg.type == ServerMsgType.addContact) {
       // 新增联系人
       _handleAddContact(serverMsg.msg);
-    } else if (serverMsg.type == ServerMsgType.unreadCount) {
-      // 更新消息未读数量
-      _handleUnreadCount(serverMsg.msg);
     } else if (serverMsg.type == ServerMsgType.recallMessage) {
       // 撤回消息
       _handleRecallMessage(serverMsg.msg);
@@ -828,8 +859,13 @@ void initWebSocket() {
     onOpen: () {
       print('$websocketUrl连接成功...');
       if (_firstOpenHandled) {
-        // 重连：先同步列表，再按最新列表刷新头像/背景版本
-        unawaited(syncAppData().whenComplete(_refreshKnownProfiles));
+        // 重连：先同步列表和游标未读，再通知聊天页补拉并刷新头像/背景版本
+        unawaited(syncAppData().whenComplete(() {
+          eventBus.fire(
+            ServerMsgEvent<dynamic>(type: ServerMsgType.reconnected, msg: null),
+          );
+          _refreshKnownProfiles();
+        }));
         return;
       }
       _firstOpenHandled = true;
@@ -865,15 +901,23 @@ void closeWebSocket() {
 
 // 活跃的会话id
 String activeSessionId = '';
+// 当前活跃会话是否停在最新消息处（滚动到历史或搜索定位时为 false）
+bool activeSessionAtLatest = true;
 
 // 设置活跃会话
-void setActiveSession(String sessionId) {
+void setActiveSession(String sessionId, {bool atLatest = true}) {
   activeSessionId = sessionId;
+  activeSessionAtLatest = atLatest;
+}
+
+void setActiveSessionAtLatest(bool atLatest) {
+  activeSessionAtLatest = atLatest;
 }
 
 // 删除活跃会话
 void removeActiveSession() {
   activeSessionId = '';
+  activeSessionAtLatest = true;
 }
 
 // 清理串行化：并发 401/退出登录同时触发时排队执行，避免后一次清理打断前一次已建立的新会话。
@@ -955,6 +999,7 @@ void _clearLocalMemory() {
   _firstOpenHandled = false;
   _lastSyncOk = false;
   activeSessionId = '';
+  activeSessionAtLatest = true;
 }
 
 void _runSafely(void Function() action) {

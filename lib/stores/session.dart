@@ -2,6 +2,7 @@ import 'package:get/get.dart';
 import 'package:zchat/api/chat.dart';
 import 'package:zchat/model/chat.dart';
 import 'package:zchat/stores/message.dart';
+import 'package:zchat/stores/token.dart';
 
 // 聊天会话store
 class ChatSessionStore extends GetxController {
@@ -88,21 +89,31 @@ class ChatSessionStore extends GetxController {
   }
 
   // 获取会话列表
-  Future<void> getSessionList() async {
+  Future<void> getSessionList({String? expectedToken}) async {
+    final token = expectedToken ?? tokenManager.getToken();
     loading.value = true;
     loadFailed.value = false;
     try {
-      sessionList.value = await getChatSessionListApi();
+      final list = await getChatSessionListApi();
+      if (tokenManager.getToken() != token) {
+        return;
+      }
+      sessionList.value = list;
       if (Get.isRegistered<MessageController>()) {
         Get.find<MessageController>().retainSessionUnreadCounts(
           sessionList.map((session) => session.sessionId),
         );
       }
     } catch (_) {
+      if (tokenManager.getToken() != token) {
+        return;
+      }
       loadFailed.value = true;
       rethrow;
     } finally {
-      loading.value = false;
+      if (tokenManager.getToken() == token) {
+        loading.value = false;
+      }
     }
   }
 

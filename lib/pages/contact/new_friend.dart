@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:zchat/api/contact.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/event_bus.dart';
+import 'package:zchat/common/request_seq.dart';
 import 'package:zchat/common/websocket.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
@@ -42,6 +43,10 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
   bool _hasMore = true;
   // 是否正在加载更多
   bool _isLoadingMore = false;
+  bool _loadFailed = false;
+  int _applyEpoch = 0;
+  final _applyRequestSeq = RequestSeq();
+  bool _isLoadingFirst = false;
   // 滚动控制器
   final _scrollController = ScrollController();
 
@@ -56,15 +61,24 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
     super.initState();
     // 设置活跃会话为contact_apply
     setActiveSession(UnreadType.contactApply);
-    // 监听推送消息
-    _streamSubscription = eventBus.on<ServerMsgEvent<ContactApplyRes>>().listen(
+    // 监听推送消息和重连
+    _streamSubscription = eventBus.on<ServerMsgEvent>().listen(
       (event) {
+        if (event.type == ServerMsgType.reconnected) {
+          _getApplyList();
+          return;
+        }
         // 消息类型不是联系人申请
         if (event.type != ServerMsgType.contactApply) {
           return;
         }
         // 申请数据
         final apply = event.msg;
+        if (apply is! ContactApplyRes) {
+          return;
+        }
+        _applyEpoch++;
+        _messageStore.noteContactApplyId(apply.applyId);
         final index = _applyList.indexWhere(
           (item) => item.applyId == apply.applyId,
         );
@@ -79,12 +93,6 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
         setState(() {});
       },
     );
-    // 延迟到帧结束再修改
-    // 不能在build之前清空因为Obx在build之前重构会有问题
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      // 清空联系人未读消息数量
-      _messageStore.clearUnreadCount(UnreadType.contactApply);
-    });
     _scrollController.addListener(_onScroll);
     _getApplyList();
   }
@@ -99,36 +107,74 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
 
   // 获取联系人申请列表（第一页）
   Future<void> _getApplyList() async {
+    final epochAtStart = _applyEpoch;
+    final requestSeq = _applyRequestSeq.next();
+    _isLoadingFirst = true;
+    if (mounted && _loadFailed) {
+      setState(() => _loadFailed = false);
+    }
     try {
       final res = await getContactApplyListApi(
-        ApplyListReq(page: page, pageSize: pageSize),
+        ApplyListReq(page: 1, pageSize: pageSize),
       );
-      if (!mounted) return;
+      if (!mounted || !_applyRequestSeq.isCurrent(requestSeq)) return;
+      final incoming = res.list
+          .map((item) => ContactApplyRes.fromJson(item))
+          .toList();
+      for (final item in incoming) {
+        _messageStore.noteContactApplyId(item.applyId);
+      }
       setState(() {
-        _applyList = res.list
-            .map((item) => ContactApplyRes.fromJson(item))
-            .toList();
-        _hasMore = page < res.pages;
+        page = 1;
+        if (epochAtStart != _applyEpoch) {
+          // 请求期间有实时申请到达，合并保留，避免被旧快照覆盖
+          final byId = {
+            for (final item in incoming) item.applyId: item,
+            for (final item in _applyList) item.applyId: item,
+          };
+          _applyList = byId.values.toList()
+            ..sort((a, b) => b.applyTime.compareTo(a.applyTime));
+        } else {
+          _applyList = incoming;
+        }
+        _hasMore = 1 < res.pages;
       });
+      _messageStore.clearUnreadCount(UnreadType.contactApply);
     } catch (_) {
       // request.dart 已弹提示
+      if (mounted && _applyRequestSeq.isCurrent(requestSeq)) {
+        setState(() => _loadFailed = true);
+      }
+    } finally {
+      if (_applyRequestSeq.isCurrent(requestSeq)) {
+        _isLoadingFirst = false;
+      }
     }
   }
 
   // 加载更多申请
   Future<void> _loadMore() async {
-    if (_isLoadingMore || !_hasMore) return;
+    if (_isLoadingMore || !_hasMore || _isLoadingFirst) return;
+    final requestSeq = _applyRequestSeq.current;
     _isLoadingMore = true;
     try {
       final nextPage = page + 1;
       final res = await getContactApplyListApi(
         ApplyListReq(page: nextPage, pageSize: pageSize),
       );
-      if (!mounted) return;
+      if (!mounted || !_applyRequestSeq.isCurrent(requestSeq)) return;
+      final incoming = res.list
+          .map((item) => ContactApplyRes.fromJson(item))
+          .toList();
+      for (final item in incoming) {
+        _messageStore.noteContactApplyId(item.applyId);
+      }
       setState(() {
         page = nextPage;
+        // 实时插入新申请会让服务端 offset 分页下移，追加时按 applyId 去重
+        final existingIds = _applyList.map((item) => item.applyId).toSet();
         _applyList.addAll(
-          res.list.map((item) => ContactApplyRes.fromJson(item)).toList(),
+          incoming.where((item) => !existingIds.contains(item.applyId)),
         );
         _hasMore = page < res.pages;
       });
@@ -145,6 +191,26 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
       child: Padding(
         padding: EdgeInsetsGeometry.only(top: 60.w),
         child: ChatBlank(msg: '还没有新的朋友申请'),
+      ),
+    );
+  }
+
+  Widget _buildLoadFailed() {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: EdgeInsetsGeometry.only(top: 60.w),
+        child: Column(
+          children: [
+            const ChatBlank(msg: '申请列表加载失败'),
+            SizedBox(height: 12.h),
+            PrimaryButton(
+              text: '重试',
+              width: 120.w,
+              height: 48,
+              onPressed: _getApplyList,
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -305,7 +371,9 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
                   showRightIcon: false,
                 ),
               ),
-              _applyList.isEmpty ? _buildEmpty() : _buildApplyList(),
+              _applyList.isEmpty
+                  ? (_loadFailed ? _buildLoadFailed() : _buildEmpty())
+                  : _buildApplyList(),
             ],
           ),
         ),

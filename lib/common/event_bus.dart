@@ -29,8 +29,6 @@ class ServerMsgType {
   static const contactApply = 'contactApply';
   // 新增联系人
   static const addContact = 'addContact';
-  // 更新消息未读数量
-  static const unreadCount = 'unreadCount';
   // 撤回消息
   static const recallMessage = 'recallMessage';
   // 群聊解散
@@ -43,6 +41,8 @@ class ServerMsgType {
   static const aiTyping = 'aiTyping';
   // 头像或朋友圈背景更新
   static const profileUpdate = 'profileUpdate';
+  // 客户端 WebSocket 重连成功（本地事件）
+  static const reconnected = 'reconnected';
 }
 
 // 全局事件总线
