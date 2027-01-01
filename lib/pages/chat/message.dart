@@ -1745,7 +1745,32 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     );
   }
 
-  // 多选模式底部工具栏(合并转发)
+  // 多选收藏（只提交可收藏且已发送的消息）
+  Future<void> _favoriteSelected() async {
+    final ids = _msgList
+        .where(
+          (m) =>
+              _selectedIds.contains(m.messageId) &&
+              m.status == MessageStatusEnum.sent.status &&
+              favoriteableMessageTypes.contains(m.messageType),
+        )
+        .map((m) => m.messageId)
+        .toList();
+    if (ids.isEmpty) {
+      ToastUtils.showGlobalToast(msg: '所选消息不支持收藏');
+      return;
+    }
+    try {
+      await addFavoriteApi(ids);
+      if (!mounted) return;
+      ToastUtils.showGlobalToast(msg: '已收藏');
+      _exitMultiSelect();
+    } catch (_) {
+      // request.dart 已弹提示
+    }
+  }
+
+  // 多选模式底部工具栏(收藏+合并转发)
   Widget _buildMergeForwardBar() {
     final palette = AppPalette.of(context);
     final count = _selectedIds.length;
@@ -1758,13 +1783,31 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           top: BorderSide(color: palette.divider, width: 1.w),
         ),
       ),
-      child: Center(
-        child: PrimaryButton(
-          text: '合并转发($count)',
-          width: 160.w,
-          height: 48,
-          onPressed: count == 0 ? null : _mergeForward,
-        ),
+      child: Row(
+        spacing: 12.w,
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: count == 0 ? null : _favoriteSelected,
+              style: OutlinedButton.styleFrom(
+                minimumSize: Size(0, 48.h),
+                foregroundColor: palette.link,
+                side: BorderSide(color: palette.divider),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.pill.r),
+                ),
+              ),
+              child: const Text('收藏'),
+            ),
+          ),
+          Expanded(
+            child: PrimaryButton(
+              text: '合并转发($count)',
+              height: 48,
+              onPressed: count == 0 ? null : _mergeForward,
+            ),
+          ),
+        ],
       ),
     );
   }

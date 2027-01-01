@@ -407,6 +407,17 @@ class _MyPageState extends State<MyPage> {
                         ),
                         _buildNavRow(
                           leading: Icon(
+                            Icons.star_border_rounded,
+                            size: 20.w,
+                            color: AppColors.primary,
+                          ),
+                          title: '收藏',
+                          showBorder: true,
+                          onTap: () =>
+                              Navigator.pushNamed(context, RoutePath.favorite),
+                        ),
+                        _buildNavRow(
+                          leading: Icon(
                             Icons.block_outlined,
                             size: 20.w,
                             color: AppColors.primary,

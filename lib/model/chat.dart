@@ -319,6 +319,86 @@ class ChatMessageRes {
   }
 }
 
+// 收藏消息（保存收藏时的消息快照）
+class ChatFavoriteRes {
+  int id;
+  int messageId;
+  int messageType;
+  String messageContent;
+  String? sendUserId;
+  String? sendUserNickname;
+  int sendTime;
+  String contactId;
+  int contactType;
+  int? fileId;
+  String? fileName;
+  int? fileType;
+  int? fileSize;
+  String? data;
+  int createTime;
+  // 原消息已撤回失效 1:失效 0:正常
+  int invalid;
+
+  ChatFavoriteRes({
+    required this.id,
+    required this.messageId,
+    required this.messageType,
+    required this.messageContent,
+    required this.sendUserId,
+    required this.sendUserNickname,
+    required this.sendTime,
+    required this.contactId,
+    required this.contactType,
+    required this.fileId,
+    required this.fileName,
+    required this.fileType,
+    required this.fileSize,
+    required this.data,
+    required this.createTime,
+    required this.invalid,
+  });
+
+  factory ChatFavoriteRes.fromJson(Map<String, dynamic> json) =>
+      ChatFavoriteRes(
+        id: json['id'] ?? -1,
+        messageId: json['messageId'] ?? -1,
+        messageType: json['messageType'] ?? -1,
+        messageContent: json['messageContent'] ?? '',
+        sendUserId: json['sendUserId'],
+        sendUserNickname: json['sendUserNickname'],
+        sendTime: json['sendTime'] ?? 0,
+        contactId: json['contactId'] ?? '',
+        contactType: json['contactType'] ?? 0,
+        fileId: json['fileId'],
+        fileName: json['fileName'],
+        fileType: json['fileType'],
+        fileSize: json['fileSize'],
+        data: json['data'],
+        createTime: json['createTime'] ?? 0,
+        invalid: json['invalid'] ?? 0,
+      );
+
+  // 转为聊天消息结构，复用聊天消息组件查看收藏内容
+  ChatMessageRes toMessage() => ChatMessageRes(
+    messageId: messageId,
+    sessionId: '',
+    messageType: messageType,
+    messageContent: messageContent,
+    sendUserId: sendUserId,
+    sendUserNickname: sendUserNickname,
+    sendTime: sendTime,
+    contactId: contactId,
+    contactName: '',
+    contactType: contactType,
+    fileId: fileId,
+    fileName: fileName,
+    fileType: fileType,
+    fileSize: fileSize,
+    status: MessageStatusEnum.sent.status,
+    data: data,
+  );
+}
+
 // 合并消息列表：本地占位消息（负 id）不参与服务端分页游标计算，重试成功后会替换为真实 id
 // 后端分页条件是 message_id < maxMessageId，游标必须是本地最旧的服务端消息
 int? lastServerMessageId(Iterable<ChatMessageRes> messages) {

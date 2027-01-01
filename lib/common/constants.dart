@@ -93,6 +93,9 @@ class Api {
   static const shareMessage = '/chat/message/share';
   static const searchChatMessage = '/chat/message/search';
   static const getMsgPageNum = '/chat/message/pageNum';
+  static const addFavorite = '/chat/favorite/add';
+  static const removeFavorite = '/chat/favorite/remove/';
+  static const getFavoriteList = '/chat/favorite/list';
   static const createGroup = '/group/create';
   static const getGroupSettings = '/group/settings/';
   static const searchGroupMember = '/group/searchMember';
@@ -149,6 +152,8 @@ class RoutePath {
   static const helpFeedback = 'helpFeedback';
   // 黑名单
   static const blacklist = 'blacklist';
+  // 收藏
+  static const favorite = 'favorite';
   // 聊天信息
   static const chatInfo = 'chatInfo';
   // 好友设置

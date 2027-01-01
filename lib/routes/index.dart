@@ -38,6 +38,7 @@ import 'package:zchat/theme/app_theme.dart';
 import 'package:zchat/widgets/adaptive_content.dart';
 import 'package:zchat/widgets/offline_banner.dart';
 import 'package:zchat/pages/my/gender.dart';
+import 'package:zchat/pages/my/favorite.dart';
 import 'package:zchat/pages/my/help_feedback.dart';
 import 'package:zchat/pages/my/my.dart';
 import 'package:zchat/pages/my/my_qrcode.dart';
@@ -62,6 +63,7 @@ final Map<String, WidgetBuilder> routes = {
   RoutePath.personDesc: (ctx) => PersonDescPage(),
   RoutePath.helpFeedback: (ctx) => const HelpFeedbackPage(),
   RoutePath.blacklist: (ctx) => const BlacklistPage(),
+  RoutePath.favorite: (ctx) => const FavoritePage(),
   RoutePath.friendSetting: (ctx) => FriendSettingPage(),
   RoutePath.chatInfo: (ctx) => ChatInfoPage(),
   RoutePath.addContact: (ctx) => AddContactPage(),

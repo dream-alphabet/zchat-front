@@ -73,11 +73,20 @@ List<ChatMessageRes>? parseChatRecordSnapshot(String? data) {
         // 跳过坏条目
       }
     }
-    return result.isEmpty ? null : result;
+  return result.isEmpty ? null : result;
   } catch (_) {
     return null;
   }
 }
+
+// 可收藏的消息类型（与后端白名单一致：文本、文件/图片/视频、名片、语音、聊天记录）
+final Set<int> favoriteableMessageTypes = {
+  MessageTypeEnum.text.type,
+  MessageTypeEnum.file.type,
+  MessageTypeEnum.personCard.type,
+  MessageTypeEnum.voice.type,
+  MessageTypeEnum.chatRecord.type,
+};
 
 // 消息内容摘要(聊天记录卡片预览用)
 String messageContentPreview(ChatMessageRes message) {
@@ -1097,6 +1106,18 @@ class _ChatMessageState extends State<ChatMessage> {
     );
   }
 
+  // 收藏消息（后端保存消息快照）
+  Future<void> _favoriteMessage() async {
+    _hideContextMenu();
+    try {
+      await addFavoriteApi([widget.message.messageId]);
+      if (!mounted) return;
+      ToastUtils.showGlobalToast(msg: '已收藏');
+    } catch (_) {
+      // request.dart 已弹提示
+    }
+  }
+
   // 显示上下文菜单
   void _showContextMenu() {
     final message = widget.message;
@@ -1182,6 +1203,13 @@ class _ChatMessageState extends State<ChatMessage> {
             _hideContextMenu();
             widget.onMultiSelect?.call();
           },
+        ),
+      if (favoriteableMessageTypes.contains(message.messageType) &&
+          message.status == MessageStatusEnum.sent.status)
+        ContextMenuItem(
+          icon: Icons.star_border_rounded,
+          text: '收藏',
+          onTap: _favoriteMessage,
         ),
       // 发送后五分钟之内才可以撤回(通话消息不可撤回，与后端白名单一致)
       if (_isSelf &&

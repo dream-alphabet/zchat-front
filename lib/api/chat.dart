@@ -70,3 +70,23 @@ Future<int> getMsgPageNumApi(int messageId, int pageSize) async {
     params: {'messageId': messageId, 'pageSize': pageSize},
   );
 }
+
+// 收藏消息（单条/多选共用）
+Future<void> addFavoriteApi(List<int> messageIds) async {
+  await request.post(Api.addFavorite, data: {'messageIds': messageIds});
+}
+
+// 取消收藏
+Future<void> removeFavoriteApi(int id) async {
+  await request.post(Api.removeFavorite + id.toString());
+}
+
+// 获取收藏列表
+Future<PageRes> getFavoriteListApi({int page = 1, int pageSize = 20}) async {
+  return PageRes.fromJson(
+    await request.get(
+      Api.getFavoriteList,
+      params: {'page': page, 'pageSize': pageSize},
+    ),
+  );
+}
