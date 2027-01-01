@@ -47,6 +47,7 @@ class ContactAvatar extends StatelessWidget {
   Widget build(BuildContext context) {
     // 计算cacheSize, 让flutter不需要在内存中保存全分辨率的大图
     final cacheSize = (size.w * MediaQuery.devicePixelRatioOf(context)).round();
+    final hasAvatar = contactId.isNotEmpty && contactId != '-1';
     return ValueListenableBuilder(
       valueListenable: AvatarGlobal.getNotifier(contactId),
       builder: (ctx, version, child) {
@@ -55,25 +56,33 @@ class ContactAvatar extends StatelessWidget {
             shape == BoxShape.circle ? (size / 2).r : 5.r,
           ),
           clipBehavior: Clip.antiAlias,
-          child: Image.network(
-            '${GlobalConstants.avatarUrl}/$contactId.jpg',
-            headers: tokenManager.authHeaders,
-            key: ValueKey('avatar_$contactId$version'),
-            width: size.w,
-            height: size.w,
-            cacheWidth: cacheSize,
-            cacheHeight: cacheSize,
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) {
-              // 用户头像显示失败，使用默认头像
-              return Image.asset(
-                GlobalConstants.defaultAvatar,
-                key: ValueKey('avatar_$contactId$version'),
-                width: size.w,
-                height: size.w,
-              );
-            },
-          ),
+          child: hasAvatar
+              ? Image.network(
+                  '${GlobalConstants.avatarUrl}/$contactId.jpg',
+                  headers: tokenManager.authHeaders,
+                  key: ValueKey('avatar_$contactId$version'),
+                  width: size.w,
+                  height: size.w,
+                  cacheWidth: cacheSize,
+                  cacheHeight: cacheSize,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) {
+                    // 用户头像显示失败，使用默认头像
+                    return Image.asset(
+                      GlobalConstants.defaultAvatar,
+                      key: ValueKey('avatar_$contactId$version'),
+                      width: size.w,
+                      height: size.w,
+                    );
+                  },
+                )
+              : Image.asset(
+                  GlobalConstants.defaultAvatar,
+                  key: ValueKey('avatar_$contactId$version'),
+                  width: size.w,
+                  height: size.w,
+                  fit: BoxFit.cover,
+                ),
         );
       },
     );

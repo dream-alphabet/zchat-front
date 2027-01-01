@@ -1196,7 +1196,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       // 目标消息所在页码（按消息id倒序分页）
       var pageNum = await getMsgPageNumApi(targetMessageId, _pageSize);
       if (!mounted) return;
-      // 从目标页加载，如果目标消息不在该页则向前翻页查找（防止期间有新消息导致页码偏移）
+      // 新消息会把目标挤到更大的页码；未命中时先重新取页码，再兼容旧数据向前翻页
+      var attempts = 0;
       while (true) {
         final ok = await _getMsgList(clear: true, page: pageNum);
         if (!mounted) return;
@@ -1207,41 +1208,54 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         if (_msgList.any((m) => m.messageId == targetMessageId)) {
           break;
         }
-        if (pageNum <= 1 || !_hasMore) {
+        if (++attempts >= 5) {
+          break;
+        }
+        final nextPage = await getMsgPageNumApi(targetMessageId, _pageSize);
+        if (!mounted) return;
+        if (nextPage != pageNum) {
+          pageNum = nextPage;
+          continue;
+        }
+        if (pageNum <= 1) {
           break;
         }
         pageNum--;
       }
       // 滚动定位到目标消息
       final index = _msgList.indexWhere((m) => m.messageId == targetMessageId);
-      if (index != -1) {
-        setState(() => _highlightMessageId = targetMessageId);
-        _scrollToMessage(index);
-        // 1.5秒后取消高亮
-        Future.delayed(const Duration(milliseconds: 1500), () {
-          if (mounted) {
-            setState(() => _highlightMessageId = null);
-          }
-        });
+      if (index == -1) {
+        await _fallbackFromLocate();
+        return;
       }
+      setState(() => _highlightMessageId = targetMessageId);
+      _scrollToMessage(index);
+      // 1.5秒后取消高亮
+      Future.delayed(const Duration(milliseconds: 1500), () {
+        if (mounted) {
+          setState(() => _highlightMessageId = null);
+        }
+      });
     } catch (e) {
       // 定位失败（如页码接口异常），回退到加载最新消息
       print('定位消息失败: $e');
-      if (!mounted) return;
-      setState(() => _isLocated = false);
-      _maxMessageId = null;
-      final ok = await _getMsgList();
-      if (!ok && mounted) {
-        setState(() => _isLocated = true);
-        setActiveSessionAtLatest(false);
-        return;
-      }
-      if (mounted) {
-        setActiveSessionAtLatest(true);
-        _markSessionRead();
-      }
-      _scrollToBottom();
+      await _fallbackFromLocate();
     }
+  }
+
+  Future<void> _fallbackFromLocate() async {
+    if (!mounted) return;
+    setState(() => _isLocated = false);
+    final ok = await _getMsgList(clear: true);
+    if (!mounted) return;
+    if (!ok) {
+      setState(() => _isLocated = true);
+      setActiveSessionAtLatest(false);
+      return;
+    }
+    setActiveSessionAtLatest(true);
+    _markSessionRead();
+    _scrollToBottom();
   }
 
   // 滚动到指定消息（粗跳估算位置后精确滚动）

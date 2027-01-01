@@ -14,17 +14,21 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // 初始化 ScreenUtil，必须在 runApp 之前
   ScreenUtil.ensureScreenSize();
-  // MainPage 会在首帧注册 MessageController 并读取本地未读数，存储必须先就绪
-  await GetStorage.init();
-  // 先渲染首帧，证书/token 在首帧之后异步初始化
+  await initializeBeforeRunApp();
   runApp(getRootWidget());
   unawaited(_bootstrap());
 }
 
+// runApp 前必须就绪的异步初始化（单独抽出以便回归测试启动顺序）
+Future<void> initializeBeforeRunApp() async {
+  // MainPage 会在首帧注册 MessageController 并读取本地未读数，存储必须先就绪
+  await GetStorage.init();
+  // 首帧的 Image.network 会初始化并复用全局 HttpClient，证书必须在 runApp 前生效
+  await _initHttpsTrust();
+}
+
 Future<void> _bootstrap() async {
   try {
-    // 自签名证书只信任随包内置的 CA（用于局域网/自建 HTTPS 服务）
-    await _initHttpsTrust();
     // 提前初始化 token，保证后续图片/文件请求就能带上登录 token
     await tokenManager.init();
   } finally {
@@ -34,6 +38,7 @@ Future<void> _bootstrap() async {
 
 Future<void> _initHttpsTrust() async {
   try {
+    // 自签名证书只信任随包内置的 CA（用于局域网/自建 HTTPS 服务）
     final cert = await rootBundle.load('lib/assets/certs/zchat_ca.pem');
     final context = SecurityContext(withTrustedRoots: false);
     context.setTrustedCertificatesBytes(cert.buffer.asUint8List());

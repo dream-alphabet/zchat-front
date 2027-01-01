@@ -115,6 +115,7 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
       _isLoadingMore = false;
       _page = 1;
       _hasMore = true;
+      _loadMoreFailed = false;
       _posts.clear();
       _loadData();
     }
@@ -140,6 +141,7 @@ class _MomentsTimelinePageState extends State<MomentsTimelinePage> {
         _page = 1;
         _hasMore = _page < res.pages;
         _loadFailed = false;
+        _loadMoreFailed = false;
       });
     } catch (_) {
       // request.dart handles toast

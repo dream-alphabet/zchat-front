@@ -273,6 +273,144 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
   });
 
+  testWidgets('搜索定位期间新消息使目标页码后移仍能加载目标消息', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    var pageNumCalls = 0;
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgPageNum) {
+        pageNumCalls++;
+        return Future.value(_ok(pageNumCalls == 1 ? 2 : 3));
+      }
+      if (options.path == Api.getMsgList) {
+        final page = options.queryParameters['page'] as int? ?? 1;
+        if (page == 2) {
+          return Future.value(_ok({
+            'pages': 3,
+            'total': 45,
+            'list': [
+              _textMessageJson(31, 'newer'),
+              _textMessageJson(30, 'page2'),
+            ],
+          }));
+        }
+        if (page == 3) {
+          return Future.value(_ok({
+            'pages': 3,
+            'total': 45,
+            'list': [_textMessageJson(2, 'target')],
+          }));
+        }
+        return Future.value(_ok({
+          'pages': 3,
+          'total': 45,
+          'list': [_textMessageJson(45, 'latest')],
+        }));
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+    messageStore.setSessionUnreadCount('s1', 3);
+
+    await tester.pumpWidget(_app(targetMessageId: 2));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(pageNumCalls, greaterThanOrEqualTo(2));
+    expect(find.text('target'), findsOneWidget);
+    expect(find.text('回到最新消息'), findsOneWidget);
+    expect(messageStore.unreadCount['s1'], 3);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
+  testWidgets('搜索定位找不到目标消息时回退到最新消息并清除未读', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    final listQueries = <Map<String, dynamic>>[];
+    adapter.handler = (options) {
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgPageNum) {
+        return Future.value(_ok(2));
+      }
+      if (options.path == Api.getMsgList) {
+        listQueries.add(Map<String, dynamic>.of(options.queryParameters));
+        final page = options.queryParameters['page'] as int? ?? 1;
+        final maxMessageId = options.queryParameters['maxMessageId'] as int?;
+        if (maxMessageId != null) {
+          return Future.value(_ok({
+            'pages': 3,
+            'total': 45,
+            'list': [_textMessageJson(29, 'older')],
+          }));
+        }
+        return Future.value(_ok({
+          'pages': 3,
+          'total': 45,
+          'list': page == 2
+              ? [_textMessageJson(31, 'page2 newer'), _textMessageJson(30, 'page2 older')]
+              : [_textMessageJson(45, 'latest')],
+        }));
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    final messageStore = Get.put(MessageController());
+    messageStore.setSessionUnreadCount('s1', 3);
+
+    await tester.pumpWidget(_app(targetMessageId: 2));
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(find.text('latest'), findsOneWidget);
+    expect(find.text('回到最新消息'), findsNothing);
+    expect(messageStore.unreadCount['s1'], 0);
+    expect(listQueries.last['page'], 1);
+    expect(listQueries.last['maxMessageId'], isNull);
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   testWidgets('多文件上传中离开聊天页不抛异常且不继续发送', (tester) async {
     Get.testMode = true;
     _mockPathProvider();

@@ -12,6 +12,15 @@ class ChatSessionStore extends GetxController {
   final loading = true.obs;
   // 最近一次加载是否失败（失败且列表为空时显示重试态，而不是"还没有聊天"）
   final loadFailed = false.obs;
+  // 每次本地会话变更记录版本，避免在途整表响应覆盖新消息/新会话
+  final Map<String, int> _sessionVersions = {};
+  int _listRequestSeq = 0;
+  // 会话列表尚未加载时先到的消息预览，等列表响应后合并
+  final Map<String, _PendingLastMessage> _pendingLastMessages = {};
+
+  void _touchSession(String sessionId) {
+    _sessionVersions[sessionId] = (_sessionVersions[sessionId] ?? 0) + 1;
+  }
 
   // 更新contactName
   void updateContactName(
@@ -24,6 +33,7 @@ class ChatSessionStore extends GetxController {
     );
     if (index != -1) {
       sessionList[index] = sessionList[index].copyWith(originName: contactName);
+      _touchSession(sessionList[index].sessionId);
     }
   }
 
@@ -34,6 +44,7 @@ class ChatSessionStore extends GetxController {
     );
     if (index != -1) {
       sessionList[index] = sessionList[index].copyWith(remark: remark);
+      _touchSession(sessionList[index].sessionId);
     }
   }
 
@@ -42,6 +53,7 @@ class ChatSessionStore extends GetxController {
     final index = sessionList.indexWhere((s) => s.contactId == contactId);
     if (index != -1) {
       sessionList[index] = sessionList[index].copyWith(disturb: disturb);
+      _touchSession(sessionList[index].sessionId);
     }
   }
 
@@ -50,6 +62,7 @@ class ChatSessionStore extends GetxController {
     final index = sessionList.indexWhere((s) => s.contactId == contactId);
     if (index != -1) {
       sessionList[index] = sessionList[index].copyWith(isTop: isTop);
+      _touchSession(sessionList[index].sessionId);
     }
     _sort();
   }
@@ -65,6 +78,12 @@ class ChatSessionStore extends GetxController {
       sessionList[index] = sessionList[index].copyWith(
         lastMessage: lastMessage,
         lastReceiveTime: lastReceiveTime,
+      );
+      _touchSession(sessionId);
+    } else {
+      _pendingLastMessages[sessionId] = _PendingLastMessage(
+        lastMessage,
+        lastReceiveTime,
       );
     }
     _sort();
@@ -90,28 +109,77 @@ class ChatSessionStore extends GetxController {
 
   // 获取会话列表
   Future<void> getSessionList({String? expectedToken}) async {
+    final requestSeq = ++_listRequestSeq;
+    final versionsBefore = Map<String, int>.of(_sessionVersions);
     final token = expectedToken ?? tokenManager.getToken();
     loading.value = true;
     loadFailed.value = false;
     try {
       final list = await getChatSessionListApi();
-      if (tokenManager.getToken() != token) {
+      if (tokenManager.getToken() != token || requestSeq != _listRequestSeq) {
         return;
       }
-      sessionList.value = list;
+      final currentById = {
+        for (final session in sessionList) session.sessionId: session,
+      };
+      final merged = <ChatSessionRes>[];
+      final seen = <String>{};
+      for (final server in list) {
+        seen.add(server.sessionId);
+        final changed =
+            (_sessionVersions[server.sessionId] ?? 0) !=
+            (versionsBefore[server.sessionId] ?? 0);
+        ChatSessionRes chosen = server;
+        if (changed) {
+          final local = currentById[server.sessionId];
+          if (local == null) continue;
+          chosen = local;
+        } else {
+          chosen = server;
+        }
+        final pending = _pendingLastMessages.remove(server.sessionId);
+        if (pending != null &&
+            pending.lastReceiveTime >= (chosen.lastReceiveTime ?? 0)) {
+          chosen = chosen.copyWith(
+            lastMessage: pending.lastMessage,
+            lastReceiveTime: pending.lastReceiveTime,
+          );
+        }
+        merged.add(chosen);
+      }
+      for (final local in sessionList) {
+        if (seen.contains(local.sessionId)) continue;
+        final changed =
+            (_sessionVersions[local.sessionId] ?? 0) !=
+            (versionsBefore[local.sessionId] ?? 0);
+        if (changed) {
+          var next = local;
+          final pending = _pendingLastMessages.remove(local.sessionId);
+          if (pending != null &&
+              pending.lastReceiveTime >= (next.lastReceiveTime ?? 0)) {
+            next = next.copyWith(
+              lastMessage: pending.lastMessage,
+              lastReceiveTime: pending.lastReceiveTime,
+            );
+          }
+          merged.add(next);
+        }
+      }
+      sessionList.value = merged;
+      _sort();
       if (Get.isRegistered<MessageController>()) {
         Get.find<MessageController>().retainSessionUnreadCounts(
           sessionList.map((session) => session.sessionId),
         );
       }
     } catch (_) {
-      if (tokenManager.getToken() != token) {
+      if (tokenManager.getToken() != token || requestSeq != _listRequestSeq) {
         return;
       }
       loadFailed.value = true;
       rethrow;
     } finally {
-      if (tokenManager.getToken() == token) {
+      if (tokenManager.getToken() == token && requestSeq == _listRequestSeq) {
         loading.value = false;
       }
     }
@@ -119,12 +187,24 @@ class ChatSessionStore extends GetxController {
 
   // 新增会话（按 sessionId 幂等：已存在则替换，避免重复行）
   void addSession(ChatSessionRes session) {
-    final index = sessionList.indexWhere((s) => s.sessionId == session.sessionId);
-    if (index != -1) {
-      sessionList[index] = session;
-    } else {
-      sessionList.add(session);
+    var next = session;
+    final pending = _pendingLastMessages.remove(session.sessionId);
+    if (pending != null &&
+        pending.lastReceiveTime >= (next.lastReceiveTime ?? 0)) {
+      next = next.copyWith(
+        lastMessage: pending.lastMessage,
+        lastReceiveTime: pending.lastReceiveTime,
+      );
     }
+    final index = sessionList.indexWhere(
+      (s) => s.sessionId == session.sessionId,
+    );
+    if (index != -1) {
+      sessionList[index] = next;
+    } else {
+      sessionList.add(next);
+    }
+    _touchSession(next.sessionId);
     _sort();
   }
 
@@ -135,6 +215,9 @@ class ChatSessionStore extends GetxController {
         .map((session) => session.sessionId)
         .toList();
     sessionList.removeWhere((session) => session.contactId == contactId);
+    for (final sessionId in removedSessionIds) {
+      _touchSession(sessionId);
+    }
     if (removedSessionIds.isNotEmpty && Get.isRegistered<MessageController>()) {
       final messageStore = Get.find<MessageController>();
       for (final sessionId in removedSessionIds) {
@@ -150,4 +233,11 @@ class ChatSessionStore extends GetxController {
         ) !=
         null;
   }
+}
+
+class _PendingLastMessage {
+  const _PendingLastMessage(this.lastMessage, this.lastReceiveTime);
+
+  final String lastMessage;
+  final int lastReceiveTime;
 }
