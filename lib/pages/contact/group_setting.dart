@@ -190,7 +190,9 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
       children: [
         Text(
           title,
-          style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            color: palette.textPrimary,
+          ),
         ),
         Row(
           mainAxisSize: .min,
@@ -217,7 +219,8 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
       child: Container(
         width: double.infinity,
         margin: EdgeInsets.symmetric(horizontal: 16.w),
-        padding: EdgeInsets.symmetric(vertical: 14.h),
+        constraints: BoxConstraints(minHeight: AppSizes.listRowMinHeight.h),
+        alignment: Alignment.centerLeft,
         decoration: BoxDecoration(
           border: showBorder
               ? Border(
@@ -345,8 +348,7 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
                   ),
                   Text(
                     _memberList[memberIndex].contactName,
-                    style: TextStyle(
-                      fontSize: 13.sp,
+                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
                       color: AppPalette.of(context).textPrimary,
                       overflow: .ellipsis,
                     ),
@@ -381,9 +383,8 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
                 children: [
                   Text(
                     '更多群成员',
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: AppColors.primary,
+                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                      color: palette.link,
                     ),
                   ),
                   Icon(
@@ -476,7 +477,7 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
 
   void _toggleDisturb(bool value) async {
     if (_isSavingDisturb) return;
-    _isSavingDisturb = true;
+    setState(() => _isSavingDisturb = true);
     final disturb = value ? DisturbStatusEnum.open : DisturbStatusEnum.close;
     try {
       await updateContactSettingApi(
@@ -491,7 +492,7 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      _isSavingDisturb = false;
+      if (mounted) setState(() => _isSavingDisturb = false);
     }
   }
 
@@ -501,18 +502,22 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
     final contact = _userContactController.getUserContact(_groupId);
     final disturb = contact?.disturb == DisturbStatusEnum.open;
     return _buildListItem(
-      onTap: () {},
+      onTap: () => _toggleDisturb(!disturb),
       child: Row(
         mainAxisAlignment: .spaceBetween,
         children: [
           Text(
             '消息免打扰',
-            style: TextStyle(
-              fontSize: 15.sp,
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
               color: AppPalette.of(context).textPrimary,
             ),
           ),
-          WeChatSwitch(value: disturb, onChanged: _toggleDisturb),
+          WeChatSwitch(
+            value: disturb,
+            onChanged: _toggleDisturb,
+            label: '消息免打扰',
+            busy: _isSavingDisturb,
+          ),
         ],
       ),
     );
@@ -539,10 +544,9 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
       child: Center(
         child: Text(
           isGroupOwner ? '解散群聊' : '退出群聊',
-          style: TextStyle(
-            fontSize: 15.sp,
+          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            color: AppPalette.of(context).dangerText,
             fontWeight: FontWeight.w500,
-            color: AppColors.danger,
           ),
         ),
       ),
@@ -571,8 +575,8 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
                       onTap: _showAllGroupMembers,
                       radius: 22.w,
                       child: SizedBox(
-                        width: 44.w,
-                        height: 44.w,
+                        width: 48.w,
+                        height: 48.w,
                         child: Center(
                           child: Icon(
                             MyIcon.search,

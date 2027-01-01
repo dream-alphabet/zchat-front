@@ -37,6 +37,7 @@ import 'package:zchat/stores/session.dart';
 import 'package:zchat/stores/token.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/dialog.dart';
+import 'package:zchat/widgets/adaptive_content.dart';
 import 'package:zchat/widgets/modal.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/theme/app_theme.dart';
@@ -92,6 +93,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
 
   // 是否显示更多区域
   bool _showMore = false;
+  // “更多”面板是否展开第二行（视频/录像/视频通话/名片）
 
   // 是否显示语音
   bool _showVoice = false;
@@ -187,6 +189,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       }
       _draftStorage.remove(fallbackFailedKey);
     }
+    chatDraftRevision.value++;
   }
 
   // 输入变化时防抖保存草稿，最多 2000 字由输入框 formatter 保证
@@ -209,16 +212,20 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
   void _saveDraft(String value) {
     if (tokenManager.getToken().isEmpty) return;
     if (value.isEmpty) {
+      if (_draftStorage.read<String>(_draftKey) == null) return;
       _draftStorage.remove(_draftKey);
     } else {
+      if (_draftStorage.read<String>(_draftKey) == value) return;
       _draftStorage.write(_draftKey, value);
     }
+    chatDraftRevision.value++;
   }
 
   // 发送成功后只清理仍是本次文本的草稿，避免清掉等待期间新输入的草稿
   void _clearDraftIfMatches(String sentText) {
     if (_draftStorage.read<String>(_draftKey) == sentText) {
       _draftStorage.remove(_draftKey);
+      chatDraftRevision.value++;
     }
   }
 
@@ -232,6 +239,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       'messageType': local.messageType,
       'messageContent': local.messageContent,
       'data': local.data,
+      if (local.localFilePath != null) 'localFilePath': local.localFilePath,
+      if (local.fileName != null) 'fileName': local.fileName,
+      if (local.fileType != null) 'fileType': local.fileType,
+      if (local.fileSize != null) 'fileSize': local.fileSize,
     });
     _draftStorage.write(_failedKey, next);
     return true;
@@ -282,6 +293,12 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         contactId: _contactId,
         contactType: _contactType,
         data: data is String ? data : null,
+        fileName: item['fileName'] is String ? item['fileName'] as String : null,
+        fileType: item['fileType'] is int ? item['fileType'] as int : null,
+        fileSize: item['fileSize'] is int ? item['fileSize'] as int : null,
+        localFilePath: item['localFilePath'] is String
+            ? item['localFilePath'] as String
+            : null,
       )
         ..clientMsgId = clientMsgId
         ..localSending = false
@@ -466,6 +483,101 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     );
   }
 
+  // 创建本地待发送消息（负数 id，不和服务端冲突；clientMsgId 供重试幂等）
+  ChatMessageRes _makeLocalPending({
+    required int messageType,
+    required String messageContent,
+    String? data,
+    String? localFilePath,
+    String? fileName,
+    int? fileType,
+    int? fileSize,
+  }) {
+    final local = ChatMessageRes.localPending(
+      messageId: _localMessageId--,
+      sessionId: _sessionId,
+      messageType: messageType,
+      messageContent: messageContent,
+      sendUserId: _userController.userInfo.value?.userId,
+      sendUserNickname: _userController.userInfo.value?.nickname,
+      contactId: _contactId,
+      contactType: _contactType,
+      data: data,
+      fileName: fileName,
+      fileType: fileType,
+      fileSize: fileSize,
+      localFilePath: localFilePath,
+    );
+    local.clientMsgId =
+        '${DateTime.now().microsecondsSinceEpoch}-${-local.messageId}';
+    return local;
+  }
+
+  // 非文本消息先上屏再上传；失败保留气泡与本地文件，点击可重试
+  Future<void> _sendLocalMessage(ChatMessageRes local, {MultipartFile? file}) async {
+    if (!mounted) return;
+    setState(() {
+      _msgList.insert(0, local);
+    });
+    _scrollToBottom();
+    final sent = await _uploadLocalMessage(local, file: file);
+    if (sent && mounted) _scrollToBottom();
+  }
+
+  // 发送/重试共用：上传、成功替换与失败持久化
+  Future<bool> _uploadLocalMessage(
+    ChatMessageRes local, {
+    MultipartFile? file,
+  }) async {
+    try {
+      final msg = await sendMessageApi(
+        SendMsgReq(
+          contactId: _contactId,
+          contactType: _contactType,
+          messageType: local.messageType,
+          messageContent: local.messageContent,
+          data: local.data,
+          file: file,
+          clientMsgId: local.clientMsgId,
+        ),
+      );
+      _removeFailedMessage(local);
+      unawaited(_deleteLocalTemp(local));
+      if (!mounted) return false;
+      setState(() {
+        reconcileLocalWithServer(_msgList, local, msg);
+      });
+      _sessionStore.updateLastMessage(
+        _sessionId,
+        _lastMessageText(msg, _contactType),
+        msg.sendTime,
+      );
+      return true;
+    } catch (_) {
+      // request.dart 已弹错误提示；保留本地气泡并持久化，点击重试
+      _persistFailedMessage(local);
+      if (!mounted) return false;
+      setState(() {
+        local.localSending = false;
+        local.localFailed = true;
+      });
+      return false;
+    }
+  }
+
+  // 只有语音录音是应用临时文件：成功发送后清理；失败保留以支持重试
+  Future<void> _deleteLocalTemp(ChatMessageRes local) async {
+    final path = local.localFilePath;
+    if (local.messageType != MessageTypeEnum.voice.type ||
+        path == null ||
+        path.isEmpty) {
+      return;
+    }
+    try {
+      await File(path).delete();
+    } catch (_) {}
+  }
+
   // 发送文件消息
   void _sendFile() async {
     // 选择文件(可以选择多个)
@@ -476,6 +588,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       for (final file in files) {
         // 文件路径
         final filePath = file.path ?? '';
+        if (filePath.isEmpty) continue;
         // 文件大小
         final fileSize = file.size;
         // 文件名
@@ -486,28 +599,26 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         if (!_validateFileSize(fileType, fileSize)) {
           continue;
         }
-        final multipart = await MultipartFile.fromFile(
-          filePath,
-          filename: filename,
+        final local = _makeLocalPending(
+          messageType: MessageTypeEnum.file.type,
+          messageContent: fileType.messageContent,
+          localFilePath: filePath,
+          fileName: filename,
+          fileType: fileType.type,
+          fileSize: fileSize,
         );
-        // 发送消息（失败时 request.dart 已弹提示）
-        final ChatMessageRes msg;
+        final MultipartFile multipart;
         try {
-          msg = await sendMessageApi(
-            SendMsgReq(
-              contactId: _contactId,
-              contactType: _contactType,
-              messageType: MessageTypeEnum.file.type,
-              messageContent: fileType.messageContent,
-              file: multipart,
-            ),
+          multipart = await MultipartFile.fromFile(
+            filePath,
+            filename: filename,
           );
         } catch (_) {
-          // 单个文件失败不影响后续文件
+          // 读取文件失败，单个文件跳过不影响后续文件
           continue;
         }
+        await _sendLocalMessage(local, file: multipart);
         if (!mounted) return;
-        _appendSentMessage(msg);
       }
     }
   }
@@ -555,44 +666,25 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       filePath,
       filename: filename,
     );
-    // 发送消息（失败时 request.dart 已弹提示）
-    final ChatMessageRes msg;
-    try {
-      msg = await sendMessageApi(
-        SendMsgReq(
-          contactId: _contactId,
-          contactType: _contactType,
-          messageType: MessageTypeEnum.file.type,
-          messageContent: fileType.messageContent,
-          file: multipart,
-        ),
-      );
-    } catch (_) {
-      return;
-    }
-    if (!mounted) return;
-    _appendSentMessage(msg);
+    final local = _makeLocalPending(
+      messageType: MessageTypeEnum.file.type,
+      messageContent: fileType.messageContent,
+      localFilePath: filePath,
+      fileName: filename,
+      fileType: fileType.type,
+      fileSize: fileSize,
+    );
+    await _sendLocalMessage(local, file: multipart);
   }
 
   // 发送个人名片
   Future<void> _sendPersonCard(PersonCardData contact) async {
-    // 发送消息（失败时 request.dart 已弹提示）
-    final ChatMessageRes msg;
-    try {
-      msg = await sendMessageApi(
-        SendMsgReq(
-          contactId: _contactId,
-          contactType: _contactType,
-          messageType: MessageTypeEnum.personCard.type,
-          messageContent: MessageTypeEnum.personCard.messageContent,
-          data: jsonEncode(contact.toJson()),
-        ),
-      );
-    } catch (_) {
-      return;
-    }
-    if (!mounted) return;
-    _appendSentMessage(msg);
+    final local = _makeLocalPending(
+      messageType: MessageTypeEnum.personCard.type,
+      messageContent: MessageTypeEnum.personCard.messageContent,
+      data: jsonEncode(contact.toJson()),
+    );
+    await _sendLocalMessage(local);
   }
 
   // 选择联系人
@@ -959,9 +1051,20 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         .whereType<String>()
         .toSet();
     if (ids.isEmpty) return;
+    final removed = _msgList
+        .where(
+          (m) =>
+              m.localFailed &&
+              m.clientMsgId != null &&
+              ids.contains(m.clientMsgId),
+        )
+        .toList();
     _msgList.removeWhere(
       (m) => m.localFailed && m.clientMsgId != null && ids.contains(m.clientMsgId),
     );
+    for (final m in removed) {
+      unawaited(_deleteLocalTemp(m));
+    }
     final raw = _draftStorage.read<String>(_failedKey);
     final next = removeFailedDrafts(raw, ids);
     if (next == null) {
@@ -1125,7 +1228,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         child: Material(
           color: palette.surface,
           elevation: 3,
-          shadowColor: Colors.black26,
+          shadowColor: AppColors.shadowSoft,
           borderRadius: BorderRadius.circular(AppRadius.pill.r),
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadius.pill.r),
@@ -1140,10 +1243,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                       size: 16.w, color: AppColors.primary),
                   Text(
                     '回到最新消息',
-                    style: TextStyle(
-                      fontSize: 13.sp,
+                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                      color: AppPalette.of(context).link,
                       fontWeight: FontWeight.w500,
-                      color: AppColors.primary,
                     ),
                   ),
                 ],
@@ -1240,42 +1342,29 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     }
   }
 
-  // 重试发送失败的本地文本消息
+  // 重试发送失败的本地消息（文本/图片/视频/文件/语音/名片共用同一幂等ID）
   Future<void> _retryLocalMessage(ChatMessageRes local) async {
     if (local.localSending) return;
     setState(() {
       local.localSending = true;
       local.localFailed = false;
     });
-    try {
-      final msg = await sendMessageApi(
-        SendMsgReq(
-          contactId: _contactId,
-          contactType: _contactType,
-          messageType: local.messageType,
-          messageContent: local.messageContent,
-          data: local.data,
-          clientMsgId: local.clientMsgId,
-        ),
-      );
-      _removeFailedMessage(local);
-      if (!mounted) return;
-      setState(() {
-        reconcileLocalWithServer(_msgList, local, msg);
-      });
-      _sessionStore.updateLastMessage(
-        _sessionId,
-        _lastMessageText(msg, _contactType),
-        msg.sendTime,
-      );
-    } catch (_) {
-      _persistFailedMessage(local);
-      if (!mounted) return;
-      setState(() {
-        local.localSending = false;
-        local.localFailed = true;
-      });
+    MultipartFile? file;
+    final filePath = local.localFilePath;
+    if (filePath != null && filePath.isNotEmpty) {
+      try {
+        file = await MultipartFile.fromFile(filePath, filename: local.fileName);
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          local.localSending = false;
+          local.localFailed = true;
+        });
+        ToastUtils.showGlobalToast(msg: '本地文件已失效，无法重试');
+        return;
+      }
     }
+    await _uploadLocalMessage(local, file: file);
   }
 
   // 转发消息
@@ -1454,22 +1543,17 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           TextButton(
             onPressed: _exitMultiSelect,
             style: TextButton.styleFrom(
-              minimumSize: Size(44.w, 44.h),
+              minimumSize: Size(48.w, 48.h),
               padding: EdgeInsets.symmetric(horizontal: 12.w),
-              foregroundColor: AppColors.primary,
+              foregroundColor: palette.link,
             ),
-            child: Text(
-              '取消',
-              style: TextStyle(fontSize: 16.sp, fontWeight: FontWeight.w500),
-            ),
+            child: const Text('取消'),
           ),
           SizedBox(width: 4.w),
           Text(
             '已选 ${_selectedIds.length} 项',
-            style: TextStyle(
+            style: Theme.of(context).textTheme.titleMedium!.copyWith(
               color: palette.textPrimary,
-              fontSize: 16.sp,
-              fontWeight: FontWeight.w600,
             ),
           ),
           Spacer(),
@@ -1493,8 +1577,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         child: PrimaryButton(
           text: '合并转发($count)',
           width: 160.w,
-          height: 44,
-          fontSize: 15,
+          height: 48,
           onPressed: count == 0 ? null : _mergeForward,
         ),
       ),
@@ -1524,9 +1607,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           children: [
             Text(
               '消息加载失败',
-              style: TextStyle(fontSize: 14.sp, color: AppPalette.of(context).textSecondary),
+              style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                color: AppPalette.of(context).textSecondary,
+              ),
             ),
-            PrimaryButton(text: '重试', width: 120.w, height: 40, onPressed: _retryLoadMessages),
+            PrimaryButton(text: '重试', width: 120.w, height: 48, onPressed: _retryLoadMessages),
           ],
         ),
       );
@@ -1566,7 +1651,9 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
               onPressed: _retryLoadMessages,
               child: Text(
                 '消息加载失败，点击重试',
-                style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                  color: palette.textSecondary,
+                ),
               ),
             ),
           );
@@ -1628,9 +1715,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                 child: Text(
                   formatTimestamp(_msgList[realIndex].sendTime),
                   textAlign: .center,
-                  style: TextStyle(
+                  style: Theme.of(context).textTheme.labelMedium!.copyWith(
                     color: palette.textHint,
-                    fontSize: 12.sp,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),
@@ -1658,9 +1744,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           ),
           child: Text(
             '对方正在输入…',
-            style: TextStyle(
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
               color: AppPalette.of(context).textSecondary,
-              fontSize: 13.sp,
             ),
           ),
         ),
@@ -1719,7 +1804,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
               _finishRecord(canceled: true);
             },
             child: Container(
-              height: 44.h,
+              height: 48.h,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(22.r),
                 color: (_isRecording || _isStartingRecord)
@@ -1730,11 +1815,10 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
               alignment: Alignment.center,
               child: Text(
                 label,
-                style: TextStyle(
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                   color: _recordCanceled
-                      ? AppColors.danger
+                      ? AppPalette.of(context).dangerText
                       : AppPalette.of(context).textPrimary,
-                  fontSize: 15.sp,
                   fontWeight: FontWeight.w500,
                 ),
               ),
@@ -1747,8 +1831,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
             child: Text(
               '按住说话，上滑取消发送',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 11.sp,
+              style: Theme.of(context).textTheme.labelSmall!.copyWith(
                 color: AppPalette.of(context).textSecondary,
               ),
             ),
@@ -1899,30 +1982,21 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
 
   // 发送语音消息
   Future<void> _sendVoice(String path, int duration) async {
-    // 封装multipart
-    final file = await MultipartFile.fromFile(path);
+    final local = _makeLocalPending(
+      messageType: MessageTypeEnum.voice.type,
+      messageContent: MessageTypeEnum.voice.messageContent,
+      data: jsonEncode({'duration': duration}),
+      localFilePath: path,
+      fileName: path.split('/').last,
+    );
+    final MultipartFile file;
     try {
-      // 发送消息
-      final msg = await sendMessageApi(
-        SendMsgReq(
-          contactId: _contactId,
-          contactType: _contactType,
-          messageType: MessageTypeEnum.voice.type,
-          messageContent: MessageTypeEnum.voice.messageContent,
-          data: jsonEncode({'duration': duration}),
-          file: file,
-        ),
-      );
-      if (!mounted) return;
-      _appendSentMessage(msg);
+      file = await MultipartFile.fromFile(path);
     } catch (_) {
       ToastUtils.showGlobalToast(msg: '语音发送失败');
-    } finally {
-      // 删除临时录音文件
-      try {
-        await File(path).delete();
-      } catch (_) {}
+      return;
     }
+    await _sendLocalMessage(local, file: file);
   }
 
   // 录音面板(悬浮在输入栏上方)
@@ -1933,7 +2007,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       bottom: 72.h,
       child: Center(
         child: Material(
-          color: const Color.fromRGBO(28, 31, 38, 0.94),
+          color: AppColors.recordingPanelBg,
           elevation: 6,
           borderRadius: BorderRadius.circular(AppRadius.lg.r),
           child: Padding(
@@ -1945,24 +2019,22 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                 Icon(
                   _recordCanceled ? Icons.close_rounded : MyIcon.voice,
                   size: 28.w,
-                  color: _recordCanceled ? AppColors.danger : Colors.white,
+                  color: _recordCanceled ? AppColors.danger : AppColors.onMedia,
                 ),
                 Text(
                   formatDuration(_recordDuration * 1000),
-                  style: TextStyle(
-                    fontSize: 18.sp,
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
+                  style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                    color: AppColors.onMedia,
                     fontFeatures: const [FontFeature.tabularFigures()],
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 Text(
                   _recordCanceled ? '松开手指，取消发送' : '松开发送，上滑取消',
-                  style: TextStyle(
-                    fontSize: 12.sp,
+                  style: Theme.of(context).textTheme.labelMedium!.copyWith(
                     color: _recordCanceled
                         ? AppColors.danger
-                        : const Color.fromRGBO(255, 255, 255, 0.8),
+                        : AppColors.onMediaSecondary,
                   ),
                 ),
               ],
@@ -2011,23 +2083,22 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       ],
       maxLines: 3,
       minLines: 1,
-      style: TextStyle(
+      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
         color: AppPalette.of(context).textPrimary,
-        fontSize: 15.sp,
         height: 1.3,
       ),
       decoration: InputDecoration(
         filled: true,
         fillColor: AppPalette.of(context).inputBg,
         hintText: '说点什么…',
-        hintStyle: TextStyle(
+        hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
           color: AppPalette.of(context).textHint,
-          fontSize: 15.sp,
         ),
         border: OutlineInputBorder(
           borderSide: BorderSide.none,
           borderRadius: BorderRadius.circular(20.r),
         ),
+        constraints: BoxConstraints(minHeight: 48.h),
         contentPadding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
         isDense: true,
       ),
@@ -2047,8 +2118,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           customBorder: const CircleBorder(),
           onTap: _sendText,
           child: SizedBox(
-            width: 44.w,
-            height: 44.w,
+            width: 48.w,
+            height: 48.w,
             child: Icon(
               Icons.arrow_upward_rounded,
               color: palette.surface,
@@ -2091,7 +2162,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                 child: Text(
                   unicodeEmojis[index],
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16.sp),
+                  style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
             ),
@@ -2122,8 +2193,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                 _scheduleSaveDraft(_msg);
               },
               child: SizedBox(
-                width: 44.w,
-                height: 44.w,
+                width: 48.w,
+                height: 48.w,
                 child: Center(
                   child: Icon(
                     MyIcon.backspace,
@@ -2168,8 +2239,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
           ),
           Text(
             item.name,
-            style: TextStyle(
-              fontSize: 11.sp,
+            style: Theme.of(context).textTheme.labelSmall!.copyWith(
               color: AppPalette.of(context).textSecondary,
             ),
           ),
@@ -2178,9 +2248,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
     );
   }
 
-  // 更多区域
+  // 更多区域：固定 4 个主入口；高级入口收进“更多”二级面板（任何时刻最多 4 项）
   Widget _buildMore() {
-    // 更多功能列表
     final moreItems = [
       MoreItem(
         name: '图片',
@@ -2190,37 +2259,19 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         },
       ),
       MoreItem(
-        name: '视频',
-        icon: MyIcon.video,
-        onTap: () {
-          _sendMedia(source: ImageSource.gallery, mediaType: 'video');
-        },
-      ),
-      MoreItem(
         name: '拍照',
         icon: MyIcon.camera,
         onTap: () {
           _sendMedia(source: ImageSource.camera, mediaType: 'image');
         },
       ),
-      MoreItem(
-        name: '录像',
-        icon: MyIcon.camera,
-        onTap: () {
-          _sendMedia(source: ImageSource.camera, mediaType: 'video');
-        },
-      ),
-      // 机器人不能通话，隐藏通话入口
-      if (_contactType == UserContactTypeEnum.user &&
-          _contactId != GlobalConstants.robotContactId)
-        MoreItem(name: '视频通话', icon: MyIcon.video, onTap: _videoCall),
-      MoreItem(name: '个人名片', icon: MyIcon.personCard, onTap: _selectContact),
       MoreItem(name: '文件', icon: MyIcon.file, onTap: _sendFile),
+      MoreItem(name: '更多', icon: Icons.more_horiz, onTap: _showMoreActions),
     ];
 
     return SizedBox(
       width: double.infinity,
-      height: 200.w,
+      height: 110.w,
       child: Center(
         child: GridView.count(
           // 让GridView根据内容调整高度
@@ -2235,6 +2286,25 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         ),
       ),
     );
+  }
+
+  // 第二级面板：视频 / 录像 / 视频通话 / 个人名片
+  void _showMoreActions() {
+    showMyBottomSheet(context, [
+      SheetItem(
+        '从相册选视频',
+        () => _sendMedia(source: ImageSource.gallery, mediaType: 'video'),
+      ),
+      SheetItem(
+        '拍摄视频',
+        () => _sendMedia(source: ImageSource.camera, mediaType: 'video'),
+      ),
+      // 机器人不能通话，隐藏通话入口
+      if (_contactType == UserContactTypeEnum.user &&
+          _contactId != GlobalConstants.robotContactId)
+        SheetItem('视频通话', _videoCall),
+      SheetItem('个人名片', _selectContact),
+    ]);
   }
 
   // 键盘图标
@@ -2253,8 +2323,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         onTap: disabled ? null : onTap,
         radius: 22.w,
         child: SizedBox(
-          width: 44.w,
-          height: 44.w,
+          width: 48.w,
+          height: 48.w,
           child: Center(
             child: Opacity(
               opacity: disabled ? 0.4 : 1,
@@ -2421,7 +2491,8 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
         body: AnnotatedRegion<SystemUiOverlayStyle>(
           value: palette.overlay,
           child: SafeArea(
-            child: Column(
+            child: AdaptiveContent(
+              child: Column(
               children: [
                 // 多选模式: 显示取消+已选数量, 否则显示导航栏
                 if (_multiSelect)
@@ -2432,42 +2503,32 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                         ? _contactName
                         : '$_contactName(${_contactInfo?.memberCount})',
                     showLeftBackIcon: true,
+                    showRightIcon: true,
                     rightIconList: [
-                      Semantics(
-                        button: true,
-                        label: '多选消息',
-                        child: InkResponse(
-                          onTap: () {
-                            if (_msgList.isEmpty) {
-                              ToastUtils.showGlobalToast(msg: '还没有消息');
-                              return;
-                            }
-                            final target = _msgList.firstWhereOrNull(
-                              (m) => m.status == MessageStatusEnum.sent.status,
-                            );
-                            if (target == null) {
-                              ToastUtils.showGlobalToast(msg: '没有可选择的消息');
-                              return;
-                            }
-                            _enterMultiSelect(target.messageId);
-                          },
-                          radius: 22.w,
-                          child: SizedBox(
-                            width: 44.w,
-                            height: 44.w,
-                            child: Center(
-                              child: Icon(
-                                Icons.checklist_rounded,
-                                size: 24.w,
-                                color: palette.textPrimary,
+                      if (_contactType == UserContactTypeEnum.user &&
+                          _contactId != GlobalConstants.robotContactId)
+                        Semantics(
+                          button: true,
+                          label: '音视频通话',
+                          child: InkResponse(
+                            onTap: _videoCall,
+                            radius: 22.w,
+                            child: SizedBox(
+                              width: 48.w,
+                              height: 48.w,
+                              child: Center(
+                                child: Icon(
+                                  Icons.phone_outlined,
+                                  size: 24.w,
+                                  color: palette.textPrimary,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
                       Semantics(
                         button: true,
-                        label: '聊天信息',
+                        label: '聊天设置',
                         child: InkResponse(
                           onTap: () async {
                             // 如果双方是好友关系，跳转到联系人信息
@@ -2487,7 +2548,7 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                               }
                               Navigator.pushNamed(
                                 context,
-                                RoutePath.contactInfo,
+                                RoutePath.chatInfo,
                                 arguments: {'contactId': _contactId},
                               );
                             } else if (_contactType ==
@@ -2520,11 +2581,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                           },
                           radius: 22.w,
                           child: SizedBox(
-                            width: 44.w,
-                            height: 44.w,
+                            width: 48.w,
+                            height: 48.w,
                             child: Center(
                               child: Icon(
-                                Icons.more_horiz_rounded,
+                                Icons.info_outline_rounded,
                                 size: 24.w,
                                 color: palette.textPrimary,
                               ),
@@ -2553,15 +2614,15 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
                     color: palette.chrome,
                     child: Text(
                       '你已被对方删除，无法发送消息',
-                      style: TextStyle(
-                        fontSize: 13.sp,
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
                         color: palette.textSecondary,
                       ),
                     ),
                   )
                 else if (_contactInfo?.groupStatus != GroupStatusEnum.dissolve)
                   _multiSelect ? _buildMergeForwardBar() : _buildBottom(),
-              ],
+                ],
+              ),
             ),
           ),
         ),

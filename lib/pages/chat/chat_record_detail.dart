@@ -89,8 +89,7 @@ class _ChatRecordDetailPageState extends State<ChatRecordDetailPage> {
                           child: Text(
                             '${message.sendUserNickname ?? ''}  '
                             '${message.sendTime > 0 ? formatTimestamp(message.sendTime) : ''}',
-                            style: TextStyle(
-                              fontSize: 12.sp,
+                            style: Theme.of(context).textTheme.labelMedium!.copyWith(
                               color: palette.textHint,
                             ),
                           ),

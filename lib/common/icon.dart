@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-// 自定义
+// 产品功能图标用 MyIcon，系统/通用操作图标用 Material Icons（规则见 DESIGN.md，20/24dp 两档）
 class MyIcon {
   // 右箭头
   static const arrowRight = IconData(

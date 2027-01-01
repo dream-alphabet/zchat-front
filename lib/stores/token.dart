@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,6 +13,14 @@ class TokenManager {
 
   // 内存缓存：getToken 是同步接口，供请求拦截器/图片 URL 立即读取
   String _token = '';
+  // 登录态变化通知：离线横幅等需要随 token 清空/设置重建
+  final tokenRevision = ValueNotifier<int>(0);
+
+  void _setToken(String value) {
+    if (_token == value) return;
+    _token = value;
+    tokenRevision.value++;
+  }
 
   // 初始化token（从安全存储读取，并迁移旧版本明文 SharedPreferences 里的 token）
   Future<void> init() async {
@@ -39,14 +48,14 @@ class TokenManager {
       } catch (_) {
         // 删除失败时保留标记，下次启动继续忽略旧 token
       }
-      _token = '';
+      _setToken('');
       return;
     }
     try {
-      _token = await _secureStorage.read(key: _tokenKey) ?? '';
+      _setToken(await _secureStorage.read(key: _tokenKey) ?? '');
     } catch (_) {
       // 安全存储不可用（如真机 Keystore 异常）时不阻塞首屏，按未登录处理
-      _token = '';
+      _setToken('');
     }
     if (_token.isNotEmpty) {
       return;
@@ -55,7 +64,7 @@ class TokenManager {
       final prefs = await SharedPreferences.getInstance();
       final legacy = prefs.getString(_tokenKey) ?? '';
       if (legacy.isNotEmpty) {
-        _token = legacy;
+        _setToken(legacy);
         try {
           await _secureStorage.write(key: _tokenKey, value: legacy);
           await prefs.remove(_tokenKey);
@@ -70,7 +79,7 @@ class TokenManager {
 
   // 设置token：安全存储写失败时内存里的 token 仍然生效，只是下次启动需重新登录，不能卡死登录流程
   Future<void> setToken(String token) async {
-    _token = token;
+    _setToken(token);
     var written = false;
     try {
       await _secureStorage.write(key: _tokenKey, value: token);
@@ -103,7 +112,7 @@ class TokenManager {
 
   // 删除token
   Future<void> removeToken() async {
-    _token = '';
+    _setToken('');
     var deleted = false;
     try {
       await _secureStorage.delete(key: _tokenKey);

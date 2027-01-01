@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 未读消息badge
 class UnreadCountBadge extends StatelessWidget {
@@ -23,12 +24,15 @@ class UnreadCountBadge extends StatelessWidget {
       return Badge(
         smallSize: 10,
         isLabelVisible: count > 0,
+        backgroundColor: AppColors.dangerFill,
         child: child,
       );
     }
     return Badge(
       label: Text('${count > 99 ? '99+' : count}'),
       isLabelVisible: count > 0,
+      backgroundColor: AppColors.dangerFill,
+      textColor: Theme.of(context).colorScheme.onError,
       child: child,
     );
   }

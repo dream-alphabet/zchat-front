@@ -107,6 +107,15 @@ class _MessageOverlayState extends State<_MessageOverlay>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 系统开启“移除动画”时直接显示到位，不做下滑位移
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    }
+  }
+
+  @override
   void dispose() {
     _controller.dispose();
     super.dispose();
@@ -145,19 +154,15 @@ class _MessageOverlayState extends State<_MessageOverlay>
                       children: [
                         Text(
                           widget.contactName,
-                          style: TextStyle(
+                          style: Theme.of(context).textTheme.bodyLarge!.copyWith(
                             color: palette.textPrimary,
-                            fontSize: 16.sp,
-                            fontWeight: .normal,
                             decoration: .none,
                           ),
                         ),
                         Text(
                           widget.message,
-                          style: TextStyle(
+                          style: Theme.of(context).textTheme.bodyLarge!.copyWith(
                             color: palette.textSecondary,
-                            fontSize: 16.sp,
-                            fontWeight: .normal,
                             decoration: .none,
                             overflow: .ellipsis,
                           ),
@@ -168,10 +173,8 @@ class _MessageOverlayState extends State<_MessageOverlay>
                   // 时间
                   Text(
                     formatTimestamp(widget.sendTime),
-                    style: TextStyle(
+                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
                       color: palette.textHint,
-                      fontSize: 16.sp,
-                      fontWeight: .normal,
                       decoration: .none,
                     ),
                   ),

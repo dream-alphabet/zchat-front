@@ -54,10 +54,10 @@ class _SearchContactPageState extends State<SearchContactPage> {
         children: [
           Expanded(
             child: Container(
-              height: 40.h,
+              height: 48.h,
               decoration: BoxDecoration(
                 color: palette.inputBg,
-                borderRadius: BorderRadius.circular(20.r),
+                borderRadius: BorderRadius.circular(24.r),
               ),
               child: TextField(
                 onChanged: (value) {
@@ -71,7 +71,9 @@ class _SearchContactPageState extends State<SearchContactPage> {
                 autofocus: true,
                 controller: _searchController,
                 textInputAction: TextInputAction.search,
-                style: TextStyle(color: palette.textPrimary, fontSize: 14.sp),
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: palette.textPrimary,
+                ),
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
@@ -81,29 +83,32 @@ class _SearchContactPageState extends State<SearchContactPage> {
                     size: 20.w,
                     color: palette.textHint,
                   ),
-                  prefixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
+                  prefixIconConstraints: BoxConstraints(minWidth: 48.w, minHeight: 48.h),
                   suffixIcon: _searchText.isNotEmpty
-                      ? InkWell(
-                          onTap: () {
-                            setState(() {
-                              _searchText = '';
-                              // 清空输入框内容
-                              _searchController.clear();
-                            });
-                          },
-                          child: Icon(
-                            Icons.cancel,
-                            size: 18.w,
-                            color: palette.textHint,
+                      ? Semantics(
+                          button: true,
+                          label: '清空搜索',
+                          excludeSemantics: true,
+                          onTap: _clearSearch,
+                          child: InkWell(
+                            onTap: _clearSearch,
+                            child: SizedBox(
+                              width: 48.w,
+                              height: 48.h,
+                              child: Icon(
+                                Icons.cancel,
+                                size: 18.w,
+                                color: palette.textHint,
+                              ),
+                            ),
                           ),
                         )
                       : null,
-                  suffixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
-                  contentPadding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 10.h),
+                  suffixIconConstraints: BoxConstraints(minWidth: 48.w, minHeight: 48.h),
+                  contentPadding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 12.h),
                   hintText: '搜索 邮箱 / 用户名 / 群号',
-                  hintStyle: TextStyle(
+                  hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: palette.textHint,
-                    fontSize: 14.sp,
                   ),
                 ),
               ),
@@ -112,6 +117,11 @@ class _SearchContactPageState extends State<SearchContactPage> {
           Semantics(
             button: true,
             label: '取消',
+            excludeSemantics: true,
+            onTap: () {
+              FocusScope.of(context).unfocus();
+              Navigator.pop(context);
+            },
             child: TextButton(
               onPressed: () {
                 // 隐藏软键盘
@@ -119,19 +129,23 @@ class _SearchContactPageState extends State<SearchContactPage> {
                 Navigator.pop(context);
               },
               style: TextButton.styleFrom(
-                minimumSize: Size(44.w, 44.h),
+                minimumSize: Size(48.w, 48.h),
                 padding: EdgeInsets.symmetric(horizontal: 6.w),
-                foregroundColor: AppColors.primary,
+                foregroundColor: palette.link,
               ),
-              child: Text(
-                '取消',
-                style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w500),
-              ),
+              child: const Text('取消'),
             ),
           ),
         ],
       ),
     );
+  }
+
+  void _clearSearch() {
+    setState(() {
+      _searchText = '';
+      _searchController.clear();
+    });
   }
 
   // 搜索内容
@@ -161,12 +175,14 @@ class _SearchContactPageState extends State<SearchContactPage> {
                   TextSpan(
                     text: _searchText,
                     style: TextStyle(
-                      color: AppColors.primary,
+                      color: palette.link,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],
-                style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: palette.textPrimary,
+                ),
               ),
               maxLines: 1,
               overflow: .ellipsis,

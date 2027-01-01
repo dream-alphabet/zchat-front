@@ -154,7 +154,7 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.tap(find.text('赞 · 评论'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('评论'));
     await tester.pumpAndSettle();

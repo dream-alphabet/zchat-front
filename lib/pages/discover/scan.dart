@@ -99,6 +99,12 @@ class _ScanPageState extends State<ScanPage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // 系统开启“移除动画”时停止扫描线动画
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _animationController.stop();
+    } else if (!_animationController.isAnimating) {
+      _animationController.repeat(reverse: true);
+    }
     // 在依赖变化时更新响应式尺寸
     _updateResponsiveDimensions();
   }
@@ -161,7 +167,7 @@ class _ScanPageState extends State<ScanPage>
               width: scanAreaSize,
               height: scanAreaSize,
               decoration: BoxDecoration(
-                border: Border.all(color: Colors.white, width: 1.w),
+                border: Border.all(color: AppColors.onMedia, width: 1.w),
               ),
             ),
           ),
@@ -200,10 +206,8 @@ class _ScanPageState extends State<ScanPage>
               children: [
                 Text(
                   '将二维码放入框内，即可自动扫描',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 16.sp,
-                    fontWeight: FontWeight.w400,
+                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                    color: AppColors.onMedia,
                   ),
                 ),
               ],
@@ -218,42 +222,52 @@ class _ScanPageState extends State<ScanPage>
             child: Row(
               children: [
                 SizedBox(width: 8.w),
-                IconButton(
-                  onPressed: () => Navigator.pop(context),
-                  icon: Icon(
-                    Icons.arrow_back_ios,
-                    color: Colors.white,
-                    size: 24.w,
+                Semantics(
+                  button: true,
+                  label: '返回',
+                  excludeSemantics: true,
+                  onTap: () => Navigator.pop(context),
+                  child: IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: Icon(
+                      Icons.arrow_back_ios,
+                      color: AppColors.onMedia,
+                      size: 24.w,
+                    ),
+                    iconSize: 24.w,
                   ),
-                  iconSize: 24.w,
                 ),
                 Expanded(
                   child: Center(
                     child: Text(
                       '扫一扫',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 18.sp,
+                      style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                        color: AppColors.onMedia,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
                   ),
                 ),
-                IconButton(
-                  onPressed: _toggleFlash,
-                  icon: ValueListenableBuilder(
-                    valueListenable: cameraController,
-                    builder: (context, state, child) {
-                      return Icon(
-                        state.torchState == TorchState.on
-                            ? Icons.flash_on
-                            : Icons.flash_off,
-                        color: Colors.white,
-                        size: 24.w,
-                      );
-                    },
-                  ),
-                  iconSize: 24.w,
+                ValueListenableBuilder(
+                  valueListenable: cameraController,
+                  builder: (context, state, child) {
+                    final torchOn = state.torchState == TorchState.on;
+                    return Semantics(
+                      button: true,
+                      label: torchOn ? '关闭闪光灯' : '打开闪光灯',
+                      excludeSemantics: true,
+                      onTap: _toggleFlash,
+                      child: IconButton(
+                        onPressed: _toggleFlash,
+                        icon: Icon(
+                          torchOn ? Icons.flash_on : Icons.flash_off,
+                          color: AppColors.onMedia,
+                          size: 24.w,
+                        ),
+                        iconSize: 24.w,
+                      ),
+                    );
+                  },
                 ),
                 SizedBox(width: 8.w),
               ],
@@ -303,7 +317,7 @@ class _ScanPageState extends State<ScanPage>
       child: Container(
         width: width,
         height: height,
-        color: const Color.fromRGBO(0, 0, 0, 0.6),
+        color: AppColors.mediaScrim,
       ),
     );
   }
@@ -366,7 +380,7 @@ class _ScanPageState extends State<ScanPage>
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: const Color.fromRGBO(20, 134, 237, 0.5),
+                      color: AppColors.primary.withValues(alpha: 0.5),
                       blurRadius: 4.w,
                       spreadRadius: 2.w,
                     ),
@@ -386,31 +400,35 @@ class _ScanPageState extends State<ScanPage>
     required String text,
     required VoidCallback onTap,
   }) {
-    return Column(
-      children: [
-        Container(
-          width: 56.w,
-          height: 56.w,
-          decoration: BoxDecoration(
-            color: const Color.fromRGBO(0, 0, 0, 0.4),
-            shape: BoxShape.circle,
+    return Semantics(
+      button: true,
+      label: text,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Column(
+        children: [
+          Container(
+            width: 56.w,
+            height: 56.w,
+            decoration: BoxDecoration(
+              color: AppColors.mediaControlBg,
+              shape: BoxShape.circle,
+            ),
+            child: IconButton(
+              onPressed: onTap,
+              icon: Icon(icon, color: AppColors.onMedia, size: 28.w),
+              iconSize: 28.w,
+            ),
           ),
-          child: IconButton(
-            onPressed: onTap,
-            icon: Icon(icon, color: Colors.white, size: 28.w),
-            iconSize: 28.w,
+          SizedBox(height: 8.h),
+          Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
+              color: AppColors.onMedia,
+            ),
           ),
-        ),
-        SizedBox(height: 8.h),
-        Text(
-          text,
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 14.sp,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

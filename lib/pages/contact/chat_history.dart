@@ -216,8 +216,7 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
                   // 发送者昵称
                   Text(
                     msg.sendUserNickname ?? '',
-                    style: TextStyle(
-                      fontSize: 12.sp,
+                    style: Theme.of(context).textTheme.labelMedium!.copyWith(
                       color: AppPalette.of(context).textHint,
                     ),
                   ),
@@ -227,15 +226,12 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
                     ranges: ranges,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    normalStyle: TextStyle(
-                      fontSize: 15.sp,
+                    normalStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                       color: AppPalette.of(context).textPrimary,
                       height: 1.35,
                     ),
-                    highlightStyle: TextStyle(
-                      fontSize: 15.sp,
-                      color: AppColors.primary,
-                      fontWeight: FontWeight.w600,
+                    highlightStyle: Theme.of(context).textTheme.titleSmall!.copyWith(
+                      color: AppPalette.of(context).link,
                       height: 1.35,
                     ),
                   ),
@@ -244,8 +240,7 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
             ),
             Text(
               formatTimestamp(msg.sendTime),
-              style: TextStyle(
-                fontSize: 12.sp,
+              style: Theme.of(context).textTheme.labelMedium!.copyWith(
                 color: AppPalette.of(context).textHint,
               ),
             ),
@@ -262,8 +257,7 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
       return Center(
         child: Text(
           '无相关聊天记录',
-          style: TextStyle(
-            fontSize: 14.sp,
+          style: Theme.of(context).textTheme.bodySmall!.copyWith(
             color: AppPalette.of(context).textSecondary,
           ),
         ),
@@ -288,8 +282,7 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
                   )
                 : Text(
                     '没有更多了',
-                    style: TextStyle(
-                      fontSize: 12.sp,
+                    style: Theme.of(context).textTheme.labelMedium!.copyWith(
                       color: AppPalette.of(context).textHint,
                     ),
                   ),
@@ -322,8 +315,8 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
               onTap: () => Navigator.pop(context),
               radius: 22.w,
               child: SizedBox(
-                width: 44.w,
-                height: 44.w,
+                width: 48.w,
+                height: 48.w,
                 child: Center(
                   child: Icon(
                     Icons.arrow_back_ios_new_rounded,
@@ -336,11 +329,11 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
           ),
           Expanded(
             child: Container(
-              height: 40.h,
+              height: 48.h,
               padding: EdgeInsets.symmetric(horizontal: 12.w),
               decoration: BoxDecoration(
                 color: palette.inputBg,
-                borderRadius: BorderRadius.circular(20.r),
+                borderRadius: BorderRadius.circular(24.r),
               ),
               child: Row(
                 spacing: 6.w,
@@ -352,14 +345,12 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
                       autofocus: true,
                       textInputAction: .search,
                       onSubmitted: (_) => _search(),
-                      style: TextStyle(
-                        fontSize: 14.sp,
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                         color: palette.textPrimary,
                       ),
                       decoration: InputDecoration(
                         hintText: '搜索聊天记录',
-                        hintStyle: TextStyle(
-                          fontSize: 14.sp,
+                        hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textHint,
                         ),
                         border: InputBorder.none,
@@ -374,14 +365,11 @@ class _ChatHistoryPageState extends State<ChatHistoryPage> {
           TextButton(
             onPressed: _search,
             style: TextButton.styleFrom(
-              minimumSize: Size(44.w, 44.h),
+              minimumSize: Size(48.w, 48.h),
               padding: EdgeInsets.symmetric(horizontal: 6.w),
-              foregroundColor: AppColors.primary,
+              foregroundColor: palette.link,
             ),
-            child: Text(
-              '搜索',
-              style: TextStyle(fontSize: 15.sp, fontWeight: FontWeight.w600),
-            ),
+            child: const Text('搜索'),
           ),
         ],
       ),

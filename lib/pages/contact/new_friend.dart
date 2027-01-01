@@ -172,24 +172,22 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
             },
             child: Container(
               decoration: BoxDecoration(
-                color: AppColors.primary,
+                color: AppColors.primaryFill,
                 borderRadius: BorderRadius.circular(AppRadius.pill.r),
               ),
               padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 8.h),
               child: Text(
                 '验证',
-                style: TextStyle(
-                  fontSize: 13.sp,
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                  color: AppColors.onPrimary,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white,
                 ),
               ),
             ),
           )
         : Text(
             ContactApplyStatusEnum.getStatusText(apply.status),
-            style: TextStyle(
-              fontSize: 13.sp,
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
               color: AppPalette.of(context).textSecondary,
             ),
           );
@@ -236,23 +234,20 @@ class _NewFriendPageState extends State<NewFriendPage> with RouteAware {
                       if (apply.contactType == UserContactTypeEnum.group)
                         Text(
                           apply.groupName ?? '',
-                          style: TextStyle(
-                            fontSize: 13.sp,
-                            color: AppColors.primary,
+                          style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                            color: palette.link,
                           ),
                         ),
                       Text(
                         apply.contactName,
-                        style: TextStyle(
-                          fontSize: 15.sp,
-                          fontWeight: FontWeight.w500,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                       Text(
                         apply.applyInfo,
-                        style: TextStyle(
-                          fontSize: 13.sp,
+                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
                           color: palette.textSecondary,
                         ),
                       ),

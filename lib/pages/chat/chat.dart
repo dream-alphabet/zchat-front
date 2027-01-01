@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
 import 'package:zchat/api/contact.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/toast.dart';
@@ -34,6 +35,7 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
 
   // 会话搜索关键词
   final _searchController = TextEditingController();
+  final _draftStorage = GetStorage();
   String _keyword = '';
 
   @override
@@ -96,7 +98,9 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
                   alignment: Alignment.center,
                   child: Text(
                     label,
-                    style: TextStyle(fontSize: 16.sp, color: palette.textPrimary),
+                    style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                      color: palette.textPrimary,
+                    ),
                   ),
                 ),
               ),
@@ -109,6 +113,13 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
   }
 
   Widget _buildSessionItem(ChatSessionRes session, AppPalette palette) {
+    final draft = readChatDraft(
+      _draftStorage,
+      sessionId: session.sessionId,
+      contactType: session.contactType,
+      contactId: session.contactId,
+    );
+    final preview = chatListPreview(session.lastMessage, draft);
     return InkClick(
       backgroundColor: palette.surface,
       onTap: () {
@@ -148,31 +159,29 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
                           session.contactName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: Theme.of(context).textTheme.titleSmall!.copyWith(
                             color: palette.textPrimary,
-                            fontSize: 15.sp,
-                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
                       SizedBox(width: 8.w),
                       Text(
                         formatSessionTime(session.lastReceiveTime),
-                        style: TextStyle(
+                        style: Theme.of(context).textTheme.labelMedium!.copyWith(
                           color: palette.textSecondary,
-                          fontSize: 12.sp,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
                   ),
                   Text(
-                    session.lastMessage ?? '',
+                    preview,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.textSecondary,
-                      fontSize: 13.sp,
+                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                      color: (draft != null && draft.isNotEmpty)
+                          ? palette.link
+                          : palette.textSecondary,
                     ),
                   ),
                 ],
@@ -189,10 +198,10 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
     return Padding(
       padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 8.h),
       child: Container(
-        height: 40.h,
+        height: 48.h,
         decoration: BoxDecoration(
           color: palette.inputBg,
-          borderRadius: BorderRadius.circular(20.w),
+          borderRadius: BorderRadius.circular(22.w),
         ),
         child: TextField(
           controller: _searchController,
@@ -200,25 +209,52 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
             setState(() => _keyword = value);
           },
           textInputAction: TextInputAction.search,
-          style: TextStyle(color: palette.textPrimary, fontSize: 14.sp),
+          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            color: palette.textPrimary,
+          ),
           decoration: InputDecoration(
             isDense: true,
             border: InputBorder.none,
             filled: false,
             hintText: '搜索',
-            hintStyle: TextStyle(color: palette.textHint, fontSize: 14.sp),
+            hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: palette.textHint,
+            ),
             prefixIcon: Icon(MyIcon.search, size: 18.w, color: palette.textHint),
-            prefixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
+            prefixIconConstraints: BoxConstraints(
+              minWidth: 48.w,
+              minHeight: 48.h,
+            ),
             suffixIcon: _keyword.isEmpty
                 ? null
-                : InkWell(
+                : Semantics(
+                    button: true,
+                    label: '清空搜索',
+                    excludeSemantics: true,
                     onTap: () {
                       _searchController.clear();
                       setState(() => _keyword = '');
                     },
-                    child: Icon(Icons.cancel, size: 18.w, color: palette.textHint),
+                    child: InkWell(
+                      onTap: () {
+                        _searchController.clear();
+                        setState(() => _keyword = '');
+                      },
+                      child: SizedBox(
+                        width: 48.w,
+                        height: 48.h,
+                        child: Icon(
+                          Icons.cancel,
+                          size: 18.w,
+                          color: palette.textHint,
+                        ),
+                      ),
+                    ),
                   ),
-            contentPadding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 10.h),
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 4.w,
+              vertical: 12.h,
+            ),
           ),
         ),
       ),
@@ -241,9 +277,8 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
                 padding: EdgeInsets.fromLTRB(16.w, 10.h, 16.w, 4.h),
                 child: Text(
                   '置顶',
-                  style: TextStyle(
+                  style: Theme.of(context).textTheme.labelMedium!.copyWith(
                     color: palette.textSecondary,
-                    fontSize: 12.sp,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
@@ -275,9 +310,11 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
       body: Column(
         children: [
           PageHeader(
-            title: '消息',
+            title: '聊天',
             large: true,
             showBorder: false,
+            showRightIcon: true,
+            showSearchIcon: false, // 搜索框就在标题下方，避免同屏两个“搜索”
           ),
           Obx(
             () => _chatSessionStore.sessionList.isEmpty
@@ -285,11 +322,22 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
                 : _buildSearchBar(palette),
           ),
           Expanded(
-            child: Obx(() {
+            child: ValueListenableBuilder<int>(
+              valueListenable: chatDraftRevision,
+              builder: (context, _, _) => Obx(() {
               if (_chatSessionStore.sessionList.isEmpty) {
                 // 首次同步完成前显示加载态，避免闪一下"没有聊天"
                 if (_chatSessionStore.loading.value) {
                   return const Center(child: CircularProgressIndicator());
+                }
+                if (_chatSessionStore.loadFailed.value) {
+                  return ChatBlank(
+                    msg: '网络不可用，无法加载消息\n请检查网络后重试',
+                    actionText: '重试',
+                    onAction: () {
+                      _chatSessionStore.getSessionList().catchError((_) {});
+                    },
+                  );
                 }
                 return ChatBlank(
                   msg: '还没有聊天\n添加朋友，开始第一条对话吧',
@@ -304,8 +352,7 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
                 return Center(
                   child: Text(
                     '没有找到相关聊天',
-                    style: TextStyle(
-                      fontSize: 14.sp,
+                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
                       color: palette.textSecondary,
                     ),
                   ),
@@ -313,6 +360,7 @@ class _ChatPageState extends State<ChatPage> with AutomaticKeepAliveClientMixin 
               }
               return _buildSessionList(sessions, palette);
             }),
+            ),
           ),
         ],
       ),

@@ -106,12 +106,19 @@ class _VideoCallPageState extends State<VideoCallPage> with CallStateMixin<Video
 
   // 构建同意接听按钮
   Widget _buildAgreeCallBtn() {
-    return GestureDetector(
-      onTap: isAgreeing ? null : acceptCall,
-      child: Container(
+    final onTap = isAgreeing ? null : acceptCall;
+    return Semantics(
+      button: true,
+      label: '接听',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
         width: 50.w,
         height: 50.w,
-        decoration: BoxDecoration(shape: .circle, color: Colors.green),
+        decoration: BoxDecoration(shape: .circle, color: AppColors.callAccept),
         alignment: .center,
         // 加载中显示旋转指示器，否则显示电话图标
         child: isAgreeing
@@ -120,24 +127,32 @@ class _VideoCallPageState extends State<VideoCallPage> with CallStateMixin<Video
                 height: 24.w,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
-                  color: Colors.white,
+                  color: AppColors.onMedia,
                 ),
               )
-            : Icon(Icons.call, color: Colors.white, size: 30.w),
+            : Icon(Icons.call, color: AppColors.onMedia, size: 30.w),
+      ),
       ),
     );
   }
 
   // 构建挂断按钮
   Widget _buildCallEndBtn() {
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      label: '挂断',
+      excludeSemantics: true,
       onTap: callEnd,
-      child: Container(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: callEnd,
+        child: Container(
         width: 50.w,
         height: 50.w,
-        decoration: BoxDecoration(shape: .circle, color: Colors.red),
+        decoration: BoxDecoration(shape: .circle, color: AppColors.callEnd),
         alignment: .center,
-        child: Icon(Icons.call_end_rounded, color: Colors.white, size: 30.w),
+        child: Icon(Icons.call_end_rounded, color: AppColors.onMedia, size: 30.w),
+      ),
       ),
     );
   }
@@ -162,11 +177,11 @@ class _VideoCallPageState extends State<VideoCallPage> with CallStateMixin<Video
           decoration: BoxDecoration(
             shape: .circle,
             color: active
-                ? Colors.black.withValues(alpha: 0.4)
+                ? AppColors.mediaControlBg
                 : AppColors.danger,
           ),
           alignment: .center,
-          child: Icon(icon, color: Colors.white, size: 24.w),
+          child: Icon(icon, color: AppColors.onMedia, size: 24.w),
         ),
       ),
     );
@@ -205,7 +220,7 @@ class _VideoCallPageState extends State<VideoCallPage> with CallStateMixin<Video
   // 构建摄像头关闭占位视图（黑色背景+头像+提示文字）
   Widget _buildCameraOffView() {
     return Container(
-      color: Colors.black,
+      color: AppColors.mediaBlack,
       alignment: .center,
       child: Column(
         mainAxisAlignment: .center,
@@ -217,7 +232,9 @@ class _VideoCallPageState extends State<VideoCallPage> with CallStateMixin<Video
           ),
           Text(
             '摄像头已关闭',
-            style: TextStyle(color: Colors.white54, fontSize: 10.sp),
+            style: Theme.of(context).textTheme.labelSmall!.copyWith(
+              color: AppColors.onMediaMuted,
+            ),
           ),
         ],
       ),
@@ -259,14 +276,14 @@ class _VideoCallPageState extends State<VideoCallPage> with CallStateMixin<Video
       child: Scaffold(
         appBar: AppBar(
           toolbarHeight: 0,
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.mediaBlack,
+          foregroundColor: AppColors.onMedia,
           systemOverlayStyle: SystemUiOverlayStyle(
-            statusBarColor: Colors.black,
+            statusBarColor: AppColors.mediaBlack,
             // 顶部状态栏背景颜色
             statusBarBrightness: Brightness.dark,
             statusBarIconBrightness: Brightness.light,
-            systemNavigationBarColor: Colors.black,
+            systemNavigationBarColor: AppColors.mediaBlack,
             // 底部导航栏背景颜色
             systemNavigationBarIconBrightness: Brightness.light, // 底部导航栏图标颜色
           ),
@@ -296,9 +313,8 @@ class _VideoCallPageState extends State<VideoCallPage> with CallStateMixin<Video
                         ContactAvatar(contactId: contactId, size: 50),
                         Text(
                           contactInfo?.contactName ?? '',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 16.sp,
+                          style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                            color: AppColors.onMedia,
                           ),
                         ),
                       ],

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:flutter/foundation.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:web_socket_channel/io.dart';
@@ -30,6 +31,10 @@ enum SocketStatus {
   socketStatusClosed, // 连接关闭
 }
 
+// 全局可监听的 Socket 状态：离线横幅、帮助页使用；初始置为连接中，避免启动即闪横幅
+final ValueNotifier<SocketStatus> socketStatusNotifier =
+    ValueNotifier(SocketStatus.socketStatusConnecting);
+
 // websocket连接地址
 const websocketUrl = GlobalConstants.wsUrl;
 
@@ -57,6 +62,10 @@ class WebSocketUtility {
   WebSocketChannel? _webSocket; // WebSocket
   StreamSubscription<dynamic>? _subscription; // 当前连接的消息订阅
   SocketStatus _socketStatus = SocketStatus.socketStatusClosed;
+  void _setStatus(SocketStatus status) {
+    _socketStatus = status;
+    socketStatusNotifier.value = status;
+  }
   Timer? _heartBeat; // 心跳定时器
   final int _heartInterval = 5 * 1000; // 心跳间隔
   // 用单调时钟记录最近一次收到服务端帧的时间（含心跳回执），避免用户改系统时间误触发重连
@@ -90,7 +99,7 @@ class WebSocketUtility {
     // 如果已有连接，先关闭
     closeSocket();
 
-    _socketStatus = SocketStatus.socketStatusConnecting;
+    _setStatus(SocketStatus.socketStatusConnecting);
 
     final url = websocketUrl;
 
@@ -110,7 +119,7 @@ class WebSocketUtility {
               socket.sink.close();
               return;
             }
-            _socketStatus = SocketStatus.socketStatusConnected;
+            _setStatus(SocketStatus.socketStatusConnected);
             _sinceLastFrame.reset();
             _reconnectTimes = 0; // 重置重连计数
 
@@ -157,7 +166,7 @@ class WebSocketUtility {
 
   // 4001 表示登录态被服务端撤销（别处登录/退出/token失效）：清理本地登录态并回登录页
   Future<void> _handleUnauthorizedClose() async {
-    _socketStatus = SocketStatus.socketStatusClosed;
+    _setStatus(SocketStatus.socketStatusClosed);
     destroyHeartBeat();
     final hadToken = tokenManager.getToken().isNotEmpty;
     await clearLocalSession();
@@ -180,7 +189,7 @@ class WebSocketUtility {
     }
     // 只有当前是连接状态才标记为关闭并重连（避免重复重连）
     if (_socketStatus == SocketStatus.socketStatusConnected) {
-      _socketStatus = SocketStatus.socketStatusClosed;
+      _setStatus(SocketStatus.socketStatusClosed);
       destroyHeartBeat(); // 连接关闭时销毁心跳
       reconnect();
     }
@@ -189,7 +198,7 @@ class WebSocketUtility {
   /// WebSocket连接错误回调
   void webSocketOnError(dynamic error) {
     print('WebSocket错误: $error');
-    _socketStatus = SocketStatus.socketStatusFailed;
+    _setStatus(SocketStatus.socketStatusFailed);
     // 握手阶段就被 4001 关闭时 ready 可能直接报错，也要按登录态失效处理而不是无限重连
     if (_webSocket?.closeCode == 4001) {
       unawaited(_handleUnauthorizedClose());
@@ -253,7 +262,7 @@ class WebSocketUtility {
     _webSocket?.sink.close();
     _webSocket = null;
 
-    _socketStatus = SocketStatus.socketStatusClosed;
+    _setStatus(SocketStatus.socketStatusClosed);
   }
 
   /// 发送WebSocket消息

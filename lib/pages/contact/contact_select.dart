@@ -10,6 +10,7 @@ import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/widgets/contact_index_rail.dart';
 import 'package:zchat/widgets/highlight_text.dart';
 import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/widgets/page_header.dart';
@@ -41,12 +42,10 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
   Map<String, List<UserContactRes>> _group = {};
   // 排序后的分组 Key 列表
   List<String> _groupKeys = [];
-  // 每个分组对应的 GlobalKey
-  Map<String, GlobalKey> _groupKeyMap = {};
-  // 索引栏key, 用于获取尺寸
-  final _indexBarKey = GlobalKey();
-  // 记录上一次触摸的字母，防止重复跳转
-  String? _lastTouchLetter;
+  // 分组表头与联系人行固定高度，索引栏按偏移跳转，不依赖懒加载列表里的 GlobalKey
+  double get _groupHeaderHeight => 28.h;
+  double get _contactRowHeight => 60.h;
+  final _scrollController = ScrollController();
   // 防抖工具类
   final _debouncer = Debouncer(timeout: Duration(milliseconds: 300));
   // 是否是查询群聊成员
@@ -90,7 +89,6 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
       // 初始化
       _group = getGroupedContacts(contactList);
       _groupKeys = _group.keys.toList();
-      _groupKeyMap = {for (final key in _groupKeys) key: GlobalKey()};
       setState(() {});
     });
   }
@@ -131,14 +129,14 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
     return Padding(
       padding: EdgeInsets.only(bottom: 10.h, left: 16.w, right: 16.w, top: 4.h),
       child: Container(
-        height: 40.h,
+        height: 48.h,
         decoration: BoxDecoration(
           color: palette.inputBg,
-          borderRadius: BorderRadius.circular(20.r),
+          borderRadius: BorderRadius.circular(24.r),
         ),
         child: TextField(
         onChanged: (value) {
-          _searchText = value;
+          setState(() => _searchText = value);
           // 使用防抖来调用工具方法
           _debouncer.run(() {
             if (_searchText.trim().isNotEmpty) {
@@ -157,7 +155,9 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
         autofocus: false,
         controller: _searchController,
         textInputAction: TextInputAction.search,
-        style: TextStyle(color: palette.textPrimary, fontSize: 14.sp),
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+          color: palette.textPrimary,
+        ),
         decoration: InputDecoration(
           isDense: true,
           border: InputBorder.none,
@@ -167,29 +167,46 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
             size: 20.w,
             color: palette.textHint,
           ),
-          prefixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
+          prefixIconConstraints: BoxConstraints(minWidth: 48.w, minHeight: 48.h),
           suffixIcon: _searchText.isNotEmpty
-              ? InkWell(
-                  onTap: () {
-                    setState(() {
-                      _searchText = '';
-                      _searchSeq++;
-                      // 清空输入框内容
-                      _searchController.clear();
-                      _searchResult.clear();
-                    });
-                  },
-                  child: Icon(Icons.cancel, size: 18.w, color: palette.textHint),
+              ? Semantics(
+                  button: true,
+                  label: '清空搜索',
+                  excludeSemantics: true,
+                  onTap: _clearSearch,
+                  child: InkWell(
+                    onTap: _clearSearch,
+                    child: SizedBox(
+                      width: 48.w,
+                      height: 48.h,
+                      child: Icon(
+                        Icons.cancel,
+                        size: 18.w,
+                        color: palette.textHint,
+                      ),
+                    ),
+                  ),
                 )
               : null,
-          suffixIconConstraints: BoxConstraints(minWidth: 40.w, minHeight: 40.h),
-          contentPadding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 10.h),
+          suffixIconConstraints: BoxConstraints(minWidth: 48.w, minHeight: 48.h),
+          contentPadding: EdgeInsets.symmetric(horizontal: 4.w, vertical: 12.h),
           hintText: '搜索联系人',
-          hintStyle: TextStyle(color: palette.textHint, fontSize: 14.sp),
+          hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            color: palette.textHint,
+          ),
         ),
         ),
       ),
     );
+  }
+
+  void _clearSearch() {
+    setState(() {
+      _searchText = '';
+      _searchSeq++;
+      _searchController.clear();
+      _searchResult.clear();
+    });
   }
 
   // 构建联系人显示名称(搜索高亮用)
@@ -218,33 +235,43 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
     final key = _contactKey(data);
     final isSelected = _selectedIds.contains(key);
     final palette = AppPalette.of(context);
+    final displayName = _buildContactDisplayName(data);
 
-    return InkClick(
-      backgroundColor: palette.surface,
-      onTap: () async {
-        if (showCheckbox) {
-          // 多选模式：切换选中状态
-          setState(() {
-            if (isSelected) {
-              _selectedIds.remove(key);
-            } else {
-              _selectedIds.add(key);
-            }
-          });
-          return;
-        }
-        // 单选模式：保持原有逻辑
-        if (widget.onSelect != null) {
-          final shouldPop = await widget.onSelect!(data);
-          if (shouldPop) {
-            Navigator.pop(context, key);
+    Future<void> handleTap() async {
+      if (showCheckbox) {
+        // 多选模式：切换选中状态
+        setState(() {
+          if (isSelected) {
+            _selectedIds.remove(key);
+          } else {
+            _selectedIds.add(key);
           }
-        } else {
-          Navigator.pop(context, data);
+        });
+        return;
+      }
+      // 单选模式：保持原有逻辑
+      if (widget.onSelect != null) {
+        final shouldPop = await widget.onSelect!(data);
+        if (shouldPop) {
+          Navigator.pop(context, key);
         }
-      },
-      child: Padding(
-        padding: EdgeInsets.only(left: 16.w),
+      } else {
+        Navigator.pop(context, data);
+      }
+    }
+
+    return Semantics(
+      button: true,
+      selected: showCheckbox ? isSelected : null,
+      label: displayName,
+      excludeSemantics: true,
+      onTap: handleTap,
+      child: InkClick(
+        backgroundColor: palette.surface,
+        onTap: handleTap,
+        child: Padding(
+        // 右侧给 A–Z 索引留出空间，复选框与文字不被轨道压住
+        padding: EdgeInsets.only(left: 16.w, right: 48.w),
         child: Row(
           spacing: 12.w,
           children: [
@@ -263,24 +290,20 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
                 ),
                 child: highlightRanges != null && highlightRanges.isNotEmpty
                     ? HighlightText(
-                        text: _buildContactDisplayName(data),
-                        normalStyle: TextStyle(
+                        text: displayName,
+                        normalStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
-                          fontSize: 15.sp,
                           fontWeight: FontWeight.w500,
                         ),
-                        highlightStyle: TextStyle(
-                          color: AppColors.primary,
-                          fontSize: 15.sp,
-                          fontWeight: FontWeight.w600,
+                        highlightStyle: Theme.of(context).textTheme.titleSmall!.copyWith(
+                          color: palette.link,
                         ),
                         ranges: highlightRanges,
                       )
                     : Text(
                         data.contactName,
-                        style: TextStyle(
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
-                          fontSize: 15.sp,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -300,180 +323,93 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
               ),
           ],
         ),
+        ),
       ),
     );
   }
 
-  // 构建联系人块
-  Widget _buildContactPart(String key) {
-    final list = _group[key]!;
+  // 构建分组表头
+  Widget _buildGroupHeader(String key) {
     final palette = AppPalette.of(context);
-    return Column(
-      key: _groupKeyMap[key],
-      crossAxisAlignment: .start,
-      children: [
-        Container(
-          width: double.infinity,
-          color: palette.sectionBg,
-          padding: EdgeInsets.fromLTRB(16.w, 8.h, 16.w, 4.h),
-          child: Text(
-            key,
-            style: TextStyle(
-              fontSize: 12.sp,
-              fontWeight: FontWeight.w600,
-              color: palette.textHint,
-            ),
-          ),
+    return Container(
+      height: _groupHeaderHeight,
+      width: double.infinity,
+      color: palette.sectionBg,
+      padding: EdgeInsets.symmetric(horizontal: 16.w),
+      alignment: Alignment.centerLeft,
+      child: Text(
+        key,
+        style: Theme.of(context).textTheme.labelMedium!.copyWith(
+          color: palette.textHint,
+          fontWeight: FontWeight.w600,
         ),
-        ...List.generate(
-          list.length,
-          (index) => _buildContactItem(list[index],
-              showCheckbox: _multiSelect),
-        ),
-      ],
+      ),
     );
   }
 
   // 构建联系人列表
   Widget _buildContactList() {
-    return SingleChildScrollView(
-      child: Column(
-        children: List.generate(
-          _groupKeys.length,
-          (index) => _buildContactPart(_groupKeys[index]),
+    final entries = <Object>[];
+    for (final key in _groupKeys) {
+      entries.add(key);
+      entries.addAll(_group[key]!);
+    }
+    return CustomScrollView(
+      controller: _scrollController,
+      slivers: [
+        SliverList.builder(
+          itemCount: entries.length,
+          itemBuilder: (context, index) {
+            final entry = entries[index];
+            if (entry is String) return _buildGroupHeader(entry);
+            return _buildContactItem(
+              entry as UserContactRes,
+              showCheckbox: _multiSelect,
+            );
+          },
         ),
-      ),
+        SliverToBoxAdapter(child: SizedBox(height: 24.h)),
+      ],
     );
   }
 
   // 滚动到指定字母的位置
   void _scrollToKey(String letter) {
-    final context = _groupKeyMap[letter]?.currentContext;
-    if (context != null) {
-      Scrollable.ensureVisible(context, duration: Duration(milliseconds: 300));
+    final groupIndex = _groupKeys.indexOf(letter);
+    if (groupIndex < 0 || !_scrollController.hasClients) return;
+    var rowsBefore = 0;
+    for (var i = 0; i < groupIndex; i++) {
+      rowsBefore += _group[_groupKeys[i]]!.length;
     }
-  }
-
-  // 处理索引栏滑动
-  void _handleIndexBarDrag(double localDy) {
-    // 获取索引栏的渲染盒
-    final RenderBox? box =
-        _indexBarKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null) return;
-    final height = box.size.height;
-    if (height <= 0) return;
-
-    const int letterCount = 27; // A~Z + #
-    double itemHeight = height / letterCount; // 每个字母平均高度
-    // 计算滑动到了哪一个字母
-    int index = (localDy / itemHeight).floor();
-    // 边界处理
-    if (index < 0) index = 0;
-    if (index >= letterCount) index = letterCount - 1;
-    String letter = index < 26
-        ? String.fromCharCode('A'.codeUnitAt(0) + index)
-        : '#';
-    // 只有字母改变了才滚动
-    if (_lastTouchLetter != letter) {
-      _lastTouchLetter = letter;
-      _scrollToKey(letter);
-      setState(() {});
-    }
-  }
-
-  // 构建索引栏
-  Widget _buildIndexBar() {
-    // 固定字母列表：A~Z + #
-    List<String> letters = List.generate(
-      26,
-      (i) => String.fromCharCode('A'.codeUnitAt(0) + i),
-    );
-    letters.add('#');
-    return GestureDetector(
-      key: _indexBarKey,
-      onVerticalDragStart: (details) {
-        _handleIndexBarDrag(details.localPosition.dy);
-      },
-      onVerticalDragUpdate: (details) {
-        _handleIndexBarDrag(details.localPosition.dy);
-      },
-      onVerticalDragEnd: (details) {
-        setState(() {
-          _lastTouchLetter = null;
-        });
-      },
-      child: Container(
-        padding: EdgeInsets.only(right: 8.w),
-        child: Column(
-          mainAxisAlignment: .center,
-          children: letters.map((letter) {
-            // 是否有联系人
-            bool exists = _group.containsKey(letter);
-            final barPalette = AppPalette.of(context);
-            return Stack(
-              clipBehavior: .none,
-              children: [
-                GestureDetector(
-                  onTap: exists ? () => _scrollToKey(letter) : null,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(vertical: 1.h),
-                    child: Text(
-                      letter,
-                      style: TextStyle(
-                        fontSize: 11.sp,
-                        color: exists
-                            ? barPalette.textPrimary
-                            : barPalette.textHint,
-                      ),
-                    ),
-                  ),
-                ),
-                // 滑动到对应字母时显示
-                if (_lastTouchLetter == letter)
-                  Positioned(
-                    top: -9.w,
-                    right: 11.sp + 15.w,
-                    child: Container(
-                      alignment: .center,
-                      width: 36.w,
-                      height: 36.w,
-                      decoration: BoxDecoration(
-                        color: const Color.fromRGBO(204, 204, 204, 1),
-                        shape: .circle,
-                      ),
-                      child: Text(
-                        letter,
-                        style: TextStyle(
-                          fontSize: 16.sp,
-                          fontWeight: .bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          }).toList(),
-        ),
-      ),
+    final offset =
+        groupIndex * _groupHeaderHeight + rowsBefore * _contactRowHeight;
+    final target = offset
+        .clamp(0.0, _scrollController.position.maxScrollExtent)
+        .toDouble();
+    _scrollController.animateTo(
+      target,
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOut,
     );
   }
 
   // 构建搜索结果区域
-  Widget _buildSearchResult() {
-    // 搜索关键词
+  Widget _buildSearchResults() {
     final keyword = _searchText.trim();
-    return Column(
-      children: List.generate(_searchResult.length, (index) {
+    return ListView.builder(
+      itemCount: _searchResult.length,
+      itemBuilder: (context, index) {
         final item = _searchResult[index];
-        // 计算高亮范围
         final ranges = HighlightHelper.computeHighlightRanges(
           _buildContactDisplayName(item),
           keyword,
         );
-        return _buildContactItem(item,
-            highlightRanges: ranges, showCheckbox: _multiSelect);
-      }),
+        return _buildContactItem(
+          item,
+          highlightRanges: ranges,
+          showCheckbox: _multiSelect,
+        );
+      },
     );
   }
 
@@ -498,22 +434,23 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
                         Semantics(
                           button: _selectedIds.isNotEmpty,
                           label: '完成',
+                          excludeSemantics: true,
+                          onTap: _selectedIds.isEmpty
+                              ? null
+                              : () =>
+                                    Navigator.pop(context, _selectedIds.toList()),
                           child: TextButton(
                             onPressed: _selectedIds.isEmpty
                                 ? null
                                 : () => Navigator.pop(context, _selectedIds.toList()),
                             style: TextButton.styleFrom(
-                              minimumSize: Size(44.w, 44.h),
+                              minimumSize: Size(48.w, 48.h),
                               padding: EdgeInsets.symmetric(horizontal: 10.w),
-                              foregroundColor: AppColors.primary,
+                              foregroundColor: palette.link,
                               disabledForegroundColor: palette.textHint,
                             ),
                             child: Text(
                               '完成${_selectedIds.isNotEmpty ? '(${_selectedIds.length})' : ''}',
-                              style: TextStyle(
-                                fontSize: 15.sp,
-                                fontWeight: FontWeight.w600,
-                              ),
                             ),
                           ),
                         ),
@@ -530,14 +467,16 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
                             right: 0,
                             top: 0,
                             bottom: 0,
-                            child: GestureDetector(
-                              behavior: .opaque, // 覆盖所有索引栏区域, 拦截事件
-                              child: _buildIndexBar(),
+                            child: Center(
+                              child: ContactIndexRail(
+                                letters: _groupKeys,
+                                onSelect: _scrollToKey,
+                              ),
                             ),
                           ),
                         ],
                       )
-                    : SingleChildScrollView(child: _buildSearchResult()),
+                    : _buildSearchResults(),
               ),
             ],
           ),
@@ -549,6 +488,7 @@ class _ContactSelectPageState extends State<ContactSelectPage> {
   @override
   void dispose() {
     _debouncer.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 }

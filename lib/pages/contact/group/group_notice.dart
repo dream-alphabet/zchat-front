@@ -6,6 +6,8 @@ import 'package:zchat/api/group.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/group.dart';
 import 'package:zchat/stores/user.dart';
+import 'package:zchat/widgets/header_save_button.dart';
+import 'package:zchat/widgets/unsaved_changes_guard.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/theme/app_theme.dart';
 
@@ -41,54 +43,53 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
             ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
         setState(() {
           _group = params['group'];
-          _groupNoticeController.text = _group?.groupNotice ?? '';
+          _savedNotice = _group?.groupNotice ?? '';
+          _groupNoticeController.text = _savedNotice;
         });
       }
     });
   }
 
   bool _isSaving = false;
+  String _savedNotice = '';
+
+  bool get _hasUnsavedChanges =>
+      _groupNoticeController.text.trim() != _savedNotice;
 
   // 修改群公告
   void _updateGroupNotice() async {
-    if (_isSaving) return;
+    if (_isSaving || !_hasUnsavedChanges) return;
     final newNotice = _groupNoticeController.text.trim();
-    _isSaving = true;
+    setState(() => _isSaving = true);
     try {
       await updateGroupApi(
         _group!.groupId,
         UpdateGroupReq(groupNotice: newNotice),
       );
-      ToastUtils.showGlobalToast(msg: '修改成功');
+      _savedNotice = newNotice;
       if (!mounted) return;
       Navigator.pop(context);
+      ToastUtils.showGlobalToast(msg: '修改成功');
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      _isSaving = false;
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  // 构建提示
+  // 构建提示（标题已移到 PageHeader）
   Widget _buildNotice() {
-    return isGroupOwner
-        ? Column(
-            spacing: 10.w,
-            children: [
-              Text('修改群公告', style: TextStyle(fontSize: 20.sp)),
-              Text('修改群公告后，将在群内通知其他成员。'),
-            ],
-          )
-        : Center(
-            child: Text(
-              '群公告',
-              style: TextStyle(
-                fontSize: 20.sp,
-                fontWeight: FontWeight.w600,
-                color: AppPalette.of(context).textPrimary,
-              ),
-            ),
-          );
+    if (!isGroupOwner) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 20.w),
+      child: Text(
+        '修改群公告后，将在群内通知其他成员。',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall!.copyWith(
+          color: AppPalette.of(context).textSecondary,
+        ),
+      ),
+    );
   }
 
   // 构建群公告输入框
@@ -102,10 +103,13 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
       padding: EdgeInsetsGeometry.symmetric(horizontal: 16.w),
       child: TextField(
         controller: _groupNoticeController,
+        onChanged: (_) => setState(() {}),
         textInputAction: .done,
         maxLength: 500,
         maxLines: 5,
-        style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+          color: palette.textPrimary,
+        ),
         buildCounter:
             (
               context, {
@@ -117,7 +121,9 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
           filled: true,
           fillColor: palette.inputBg,
           hintText: '请输入群公告',
-          hintStyle: TextStyle(color: palette.textHint, fontSize: 15.sp),
+          hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+            color: palette.textHint,
+          ),
           enabledBorder: border,
           focusedBorder: border.copyWith(
             borderSide: BorderSide(color: AppColors.primary, width: 1.w),
@@ -143,8 +149,7 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
       ),
       child: Text(
         hasNotice ? _group!.groupNotice : '暂无群公告',
-        style: TextStyle(
-          fontSize: 15.sp,
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
           height: 1.45,
           color: hasNotice ? palette.textPrimary : palette.textHint,
         ),
@@ -152,46 +157,45 @@ class _GroupNoticePageState extends State<GroupNoticePage> {
     );
   }
 
-  // 完成按钮
-  Widget _buildFinishBtn() {
-    return PrimaryButton(
-      text: '完成',
-      width: 120.w,
-      height: 44,
-      onPressed: _updateGroupNotice,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Scaffold(
-      backgroundColor: palette.surface,
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
+    return UnsavedChangesPopScope(
+      isDirty: () => _hasUnsavedChanges,
+      child: Scaffold(
+        backgroundColor: palette.surface,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: palette.overlay,
         child: SafeArea(
           child: Column(
             children: [
               PageHeader(
-                title: '',
+                title: isGroupOwner ? '修改群公告' : '群公告',
                 showLeftBackIcon: true,
-                showRightIcon: false,
+                onBack: () => confirmDiscardAndPop(
+                  context,
+                  isDirty: () => _hasUnsavedChanges,
+                ),
+                showRightIcon: isGroupOwner,
+                showBorder: true,
+                rightIconList: isGroupOwner
+                    ? [
+                        HeaderSaveButton(
+                          busy: _isSaving,
+                          enabled: _hasUnsavedChanges,
+                          onPressed: _updateGroupNotice,
+                        ),
+                      ]
+                    : const [],
               ),
-              SizedBox(height: 24.h),
+              SizedBox(height: 20.h),
               _buildNotice(),
-              SizedBox(height: 16.h),
+              if (isGroupOwner) SizedBox(height: 12.h),
               isGroupOwner ? _buildInput() : _buildGroupNoticeView(),
               Expanded(child: SizedBox()),
-              if (isGroupOwner)
-                Column(
-                  children: [
-                    SizedBox(height: 16.h),
-                    _buildFinishBtn(),
-                    SizedBox(height: 16.h),
-                  ],
-                ),
             ],
           ),
+        ),
         ),
       ),
     );

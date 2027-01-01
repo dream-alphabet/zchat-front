@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:zchat/model/enums/chat.dart';
 
@@ -196,6 +197,8 @@ class ChatMessageRes {
   // 仅前端使用，不参与 toJson / 不入库
   bool localFailed = false;
   bool localSending = false;
+  // 本地待发送/失败的非文本消息：待上传的本地文件路径（仅前端使用）
+  String? localFilePath;
   // 本地消息的临时 id（负数），服务端落库后用真实 messageId 替换
   bool get isLocalPending => messageId < 0;
 
@@ -230,6 +233,10 @@ class ChatMessageRes {
     required String contactId,
     required int contactType,
     String? data,
+    String? fileName,
+    int? fileType,
+    int? fileSize,
+    String? localFilePath,
   }) {
     return ChatMessageRes(
       messageId: messageId,
@@ -243,12 +250,14 @@ class ChatMessageRes {
       contactName: '',
       contactType: contactType,
       fileId: null,
-      fileName: null,
-      fileType: null,
-      fileSize: null,
+      fileName: fileName,
+      fileType: fileType,
+      fileSize: fileSize,
       status: MessageStatusEnum.sending.status,
       data: data,
-    )..localSending = true;
+    )
+      ..localSending = true
+      ..localFilePath = localFilePath;
   }
 
   // 复制服务端返回的字段（重试成功后替换本地占位消息）
@@ -366,6 +375,14 @@ String? removeFailedDrafts(String? raw, Set<String> clientMsgIds) {
 }
 
 // sessionId 补齐后选择保留哪份草稿：联系人 fallback 是最近一次在无 sessionId 时输入的，优先保留
+// 草稿变更通知：会话列表用它刷新 "[草稿]" 预览
+final ValueNotifier<int> chatDraftRevision = ValueNotifier<int>(0);
+
+String chatListPreview(String? lastMessage, String? draft) {
+  if (draft != null && draft.isNotEmpty) return '[草稿] $draft';
+  return lastMessage ?? '';
+}
+
 String? chooseDraftAfterSessionResolved({String? existing, String? fallback}) {
   if (fallback != null && fallback.isNotEmpty) return fallback;
   if (existing != null && existing.isNotEmpty) return existing;

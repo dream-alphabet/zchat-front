@@ -12,12 +12,19 @@ class UserContactController extends GetxController {
   // 联系人/群聊列表是否在加载中（用于区分"加载中"和"确实为空"）
   final userLoading = true.obs;
   final groupLoading = true.obs;
+  // 最近一次加载是否失败（失败且列表为空时显示重试态）
+  final userLoadFailed = false.obs;
+  final groupLoadFailed = false.obs;
 
   // 获取联系人列表
   Future<void> getUserContactList() async {
     userLoading.value = true;
+    userLoadFailed.value = false;
     try {
       userList.value = await getContactListApi(UserContactTypeEnum.user);
+    } catch (_) {
+      userLoadFailed.value = true;
+      rethrow;
     } finally {
       userLoading.value = false;
     }
@@ -26,8 +33,12 @@ class UserContactController extends GetxController {
   // 获取群聊列表
   Future<void> getGroupList() async {
     groupLoading.value = true;
+    groupLoadFailed.value = false;
     try {
       groupList.value = await getContactListApi(UserContactTypeEnum.group);
+    } catch (_) {
+      groupLoadFailed.value = true;
+      rethrow;
     } finally {
       groupLoading.value = false;
     }

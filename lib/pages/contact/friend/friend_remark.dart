@@ -9,6 +9,9 @@ import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/session.dart';
 import 'package:zchat/theme/app_theme.dart';
+import 'package:zchat/widgets/header_save_button.dart';
+import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/widgets/unsaved_changes_guard.dart';
 
 // 好友备注
 class FriendRemarkPage extends StatefulWidget {
@@ -24,6 +27,7 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
 
   // 备注
   String _remark = '';
+  String _savedRemark = '';
 
   // 联系人id
   String _contactId = '';
@@ -46,7 +50,8 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
         final contact = _userContactController.findUserContact(_contactId, UserContactTypeEnum.user);
         if (contact != null) {
           setState(() {
-            _remark = contact.remark ?? '';
+            _savedRemark = contact.remark ?? '';
+            _remark = _savedRemark;
             _remarkController.text = _remark;
           });
         }
@@ -56,63 +61,27 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
 
   // 更新备注
   bool _isSaving = false;
+  bool get _hasUnsavedChanges => _remarkController.text != _savedRemark;
 
   void _updateRemark() async {
-    if (_isSaving) return;
-    _isSaving = true;
+    if (_isSaving || !_hasUnsavedChanges) return;
+    setState(() => _isSaving = true);
     try {
       await updateContactSettingApi(
         UpdateContactSettingReq(contactId: _contactId, remark: _remark),
       );
       if (!mounted) return;
+      _savedRemark = _remark;
       // 修改本地store remark
       _userContactController.updateContact(_contactId, remark: _remark);
       _sessionStore.updateRemark(_remark, contactId: _contactId);
-      ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
-        if (mounted) Navigator.pop(context);
-      });
+      Navigator.pop(context);
+      ToastUtils.showGlobalToast(msg: '更新成功');
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      _isSaving = false;
+      if (mounted) setState(() => _isSaving = false);
     }
-  }
-
-  // 构建顶部按钮
-  Widget _buildTopBtns() {
-    return Padding(
-      padding: EdgeInsetsGeometry.symmetric(horizontal: 15.w, vertical: 10.w),
-      child: Row(
-        mainAxisAlignment: .spaceBetween,
-        children: [
-          Semantics(
-            button: true,
-            label: '取消',
-            child: InkWell(
-              onTap: () {
-                Navigator.pop(context);
-              },
-              child: Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6.w, vertical: 10.h),
-                child: Text(
-                  '取消',
-                  style: TextStyle(
-                    fontSize: 15.sp,
-                    color: AppPalette.of(context).textPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          PrimaryButton(
-            text: '完成',
-            height: 36,
-            fontSize: 15,
-            onPressed: _updateRemark,
-          ),
-        ],
-      ),
-    );
   }
 
   // 构建输入框
@@ -126,7 +95,9 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
         children: [
           Text(
             '备注',
-            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
+              color: palette.textSecondary,
+            ),
           ),
           TextField(
             controller: _remarkController,
@@ -135,14 +106,15 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
                 _remark = value;
               });
             },
-            style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: palette.textPrimary,
+            ),
             decoration: InputDecoration(
               filled: true,
               fillColor: palette.inputBg,
               hintText: '添加备注',
-              hintStyle: TextStyle(
+              hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: palette.textHint,
-                fontSize: 15.sp,
               ),
               constraints: BoxConstraints(),
               contentPadding: EdgeInsets.symmetric(
@@ -164,28 +136,38 @@ class _FriendRemarkPageState extends State<FriendRemarkPage> {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Scaffold(
+    return UnsavedChangesPopScope(
+      isDirty: () => _hasUnsavedChanges,
+      child: Scaffold(
       backgroundColor: palette.surface,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: palette.overlay,
         child: SafeArea(
           child: Column(
             children: [
-              _buildTopBtns(),
-              SizedBox(height: 24.h),
-              Text(
-                '设置备注',
-                style: TextStyle(
-                  fontSize: 20.sp,
-                  fontWeight: .w600,
-                  color: palette.textPrimary,
+              PageHeader(
+                title: '设置备注',
+                showLeftBackIcon: true,
+                onBack: () => confirmDiscardAndPop(
+                  context,
+                  isDirty: () => _hasUnsavedChanges,
                 ),
+                showRightIcon: true,
+                showBorder: true,
+                rightIconList: [
+                  HeaderSaveButton(
+                    busy: _isSaving,
+                    enabled: _hasUnsavedChanges,
+                    onPressed: _updateRemark,
+                  ),
+                ],
               ),
-              SizedBox(height: 24.h),
+              SizedBox(height: 16.h),
               _buildInput(),
             ],
           ),
         ),
+      ),
       ),
     );
   }

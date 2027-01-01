@@ -9,7 +9,7 @@ class AppMenuWidth {
   static const double value = 170;
 }
 
-// 自定义下拉/长按菜单项
+// 菜单项
 class AppMenuItem {
   final String label;
   final IconData? icon;
@@ -50,22 +50,15 @@ Offset computeAppMenuOffset({
   return Offset(left, top);
 }
 
-// 在指定位置弹出自定义菜单（替代 PopupMenuButton / showMenu），白/深 surface + 圆角 12
-// 返回关闭回调；页面销毁或路由切换时需调用它，避免透明遮罩残留在上层页面
+// 在指定位置弹出 Material 菜单（showMenu / PopupMenuItem）。
+// 返回关闭回调；页面销毁或路由切换时调用它，避免菜单残留在上层页面。
 VoidCallback showAppMenu(
   BuildContext context,
   Offset position,
   List<AppMenuItem> items, {
   double width = AppMenuWidth.value,
 }) {
-  final overlay = Overlay.of(context);
   final screenSize = MediaQuery.of(context).size;
-  late OverlayEntry entry;
-  void close() {
-    if (entry.mounted) entry.remove();
-  }
-
-  // 菜单定位：优先放在点击点下方，靠右/靠底时夹取进屏幕
   final offset = computeAppMenuOffset(
     position: position,
     screenSize: screenSize,
@@ -75,84 +68,63 @@ VoidCallback showAppMenu(
     marginRight: 8.w,
     marginBottom: 8.h,
   );
-  final left = offset.dx;
-  final top = offset.dy;
-
-  entry = OverlayEntry(
-    builder: (ctx) {
-      final p = AppPalette.of(ctx);
-      return Stack(
-        children: [
-          // 点击外部关闭
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: close,
-              child: const ColoredBox(color: Colors.transparent),
-            ),
-          ),
-          Positioned(
-            left: left,
-            top: top,
-            width: width.w,
-            child: Material(
-              color: p.surface,
-              elevation: 8,
-              shadowColor: Colors.black26,
-              borderRadius: BorderRadius.circular(AppRadius.lg.r),
-              clipBehavior: Clip.antiAlias,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final item in items)
-                    Semantics(
-                      button: true,
-                      label: item.label,
-                      child: InkWell(
-                        onTap: () {
-                          close();
-                          item.onTap();
-                        },
-                        child: Container(
-                          height: 48.h,
-                          padding: EdgeInsets.symmetric(horizontal: 14.w),
-                          child: Row(
-                            spacing: 10.w,
-                            children: [
-                              if (item.icon != null)
-                                Icon(
-                                  item.icon,
-                                  size: 20.w,
-                                  color: item.destructive
-                                      ? AppColors.danger
-                                      : (item.iconColor ?? AppColors.primary),
-                                ),
-                              Expanded(
-                                child: Text(
-                                  item.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 15.sp,
-                                    color: item.destructive
-                                        ? AppColors.danger
-                                        : p.textPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+  final palette = AppPalette.of(context);
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var closed = false;
+  // showMenu 当 left > right 时按 right 锚定：用菜单右边缘（offset.dx + width）换算 right
+  final right =
+      (screenSize.width - (offset.dx + width.w)).clamp(0.0, screenSize.width);
+  showMenu<void>(
+    context: context,
+    position: RelativeRect.fromLTRB(
+      screenSize.width - right,
+      offset.dy,
+      right,
+      screenSize.height - offset.dy,
+    ),
+    color: palette.menuBg,
+    elevation: 8,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.lg.r),
+      side: BorderSide(color: palette.divider, width: 1),
+    ),
+    items: [
+      for (final item in items)
+        PopupMenuItem<void>(
+          height: 48.h,
+          padding: EdgeInsets.symmetric(horizontal: 14.w),
+          onTap: item.onTap,
+          child: Row(
+            spacing: 10.w,
+            children: [
+              if (item.icon != null)
+                Icon(
+                  item.icon,
+                  size: 20.w,
+                  color: item.destructive
+                      ? palette.dangerText
+                      : (item.iconColor ?? AppColors.primary),
+                ),
+              Expanded(
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: item.destructive
+                            ? palette.dangerText
+                            : palette.textPrimary,
                       ),
-                    ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
-      );
-    },
-  );
-  overlay.insert(entry);
-  return close;
+        ),
+    ],
+  ).whenComplete(() => closed = true);
+  return () {
+    if (closed) return;
+    closed = true;
+    navigator.pop();
+  };
 }

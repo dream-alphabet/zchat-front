@@ -59,6 +59,8 @@ class _LoginPageState extends State<LoginPage> {
       setState(() {
         _captcha = res.captcha;
         _captchaKey = res.captchaKey;
+        _captchaController.clear();
+        _captchaError = null;
       });
     } catch (_) {
       // 保留当前验证码状态，用户可点击验证码图片重试
@@ -122,12 +124,20 @@ class _LoginPageState extends State<LoginPage> {
       filled: true,
       fillColor: palette.inputBg,
       labelText: label,
-      labelStyle: TextStyle(color: palette.textSecondary, fontSize: 15.sp),
-      floatingLabelStyle: TextStyle(color: AppColors.primary, fontSize: 13.sp),
+      labelStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+        color: palette.textSecondary,
+      ),
+      floatingLabelStyle: Theme.of(context).textTheme.bodySmall!.copyWith(
+        color: palette.link,
+      ),
       hintText: hint,
-      hintStyle: TextStyle(color: palette.textHint, fontSize: 15.sp),
+      hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+        color: palette.textHint,
+      ),
       errorText: errorText,
-      errorStyle: TextStyle(color: AppColors.danger, fontSize: 12.sp),
+      errorStyle: Theme.of(context).textTheme.labelMedium!.copyWith(
+        color: palette.dangerText,
+      ),
       border: OutlineInputBorder(
         borderSide: BorderSide.none,
         borderRadius: BorderRadius.circular(AppRadius.lg.r),
@@ -149,7 +159,9 @@ class _LoginPageState extends State<LoginPage> {
                 controller: _captchaController,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _login(),
-                style: TextStyle(fontSize: 15.sp, color: AppPalette.of(context).textPrimary),
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: AppPalette.of(context).textPrimary,
+                ),
                 decoration: _inputDecoration(
                   context,
                   '请输入验证码',
@@ -162,6 +174,8 @@ class _LoginPageState extends State<LoginPage> {
             Semantics(
               label: '验证码图片，点击刷新',
               button: true,
+              excludeSemantics: true,
+              onTap: _getCaptcha,
               child: InkWell(
                 onTap: _getCaptcha,
                 child: Base64Image(
@@ -210,8 +224,7 @@ class _LoginPageState extends State<LoginPage> {
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.email],
-                        style: TextStyle(
-                          fontSize: 15.sp,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
                         ),
                         onChanged: (_) {
@@ -233,8 +246,7 @@ class _LoginPageState extends State<LoginPage> {
                         obscureText: true,
                         textInputAction: TextInputAction.done,
                         autofillHints: const [AutofillHints.password],
-                        style: TextStyle(
-                          fontSize: 15.sp,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
                         ),
                         onSubmitted: (_) => _login(),
@@ -253,6 +265,10 @@ class _LoginPageState extends State<LoginPage> {
                         child: Semantics(
                           button: true,
                           label: '没有账号，去注册',
+                          excludeSemantics: true,
+                          onTap: () {
+                            Navigator.pushNamed(context, RoutePath.register);
+                          },
                           child: InkWell(
                             onTap: () {
                               // 跳转到注册页面
@@ -265,9 +281,8 @@ class _LoginPageState extends State<LoginPage> {
                               ),
                               child: Text(
                                 '没有账号？去注册',
-                                style: TextStyle(
-                                  color: AppColors.primary,
-                                  fontSize: 14.sp,
+                                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                                  color: palette.link,
                                   fontWeight: FontWeight.w500,
                                 ),
                               ),

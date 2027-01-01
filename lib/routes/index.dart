@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:fluttertoast/fluttertoast.dart';
 import 'package:zchat/common/animation.dart';
 import 'package:zchat/pages/auth/login.dart';
 import 'package:zchat/pages/auth/register.dart';
@@ -35,7 +34,10 @@ import 'package:zchat/pages/discover/scan.dart';
 import 'package:zchat/pages/main/main.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/theme/app_theme.dart';
+import 'package:zchat/widgets/adaptive_content.dart';
+import 'package:zchat/widgets/offline_banner.dart';
 import 'package:zchat/pages/my/gender.dart';
+import 'package:zchat/pages/my/help_feedback.dart';
 import 'package:zchat/pages/my/my.dart';
 import 'package:zchat/pages/my/my_qrcode.dart';
 import 'package:zchat/pages/my/person_desc.dart';
@@ -57,6 +59,7 @@ final Map<String, WidgetBuilder> routes = {
   RoutePath.my: (ctx) => MyPage(),
   RoutePath.gender: (ctx) => GenderPage(),
   RoutePath.personDesc: (ctx) => PersonDescPage(),
+  RoutePath.helpFeedback: (ctx) => const HelpFeedbackPage(),
   RoutePath.friendSetting: (ctx) => FriendSettingPage(),
   RoutePath.chatInfo: (ctx) => ChatInfoPage(),
   RoutePath.addContact: (ctx) => AddContactPage(),
@@ -79,24 +82,83 @@ final Map<String, WidgetBuilder> routes = {
 };
 // 需要slideUp动画的页面
 const needSlideUp = [RoutePath.contactSelect, RoutePath.momentsPublish];
+// 全屏媒体页不做内容限宽；聊天页/朋友圈页内部已自带 AdaptiveContent
+const _fullBleedRoutes = {
+  RoutePath.main,
+  RoutePath.chatMessage,
+  RoutePath.moments,
+  RoutePath.momentsUser,
+  RoutePath.videoCall,
+  RoutePath.voiceCall,
+  RoutePath.scan,
+};
+
+WidgetBuilder _adaptiveBuilder(WidgetBuilder builder) {
+  return (context) => ColoredBox(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        child: AdaptiveContent(child: Builder(builder: builder)),
+      );
+}
 
 // 全局Context
 final GlobalKey<NavigatorState> globalNavigatorKey = GlobalKey();
+// 全局 SnackBar 宿主（ToastUtils 通过它显示 Material SnackBar）
+final GlobalKey<ScaffoldMessengerState> globalScaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
 // 观察者实例
 final RouteObserver<PageRoute> routeObserver = RouteObserver<PageRoute>();
 
 // 根组件
-Widget getRootWidget() {
-  // 响应式适配
-  return ScreenUtilInit(
-    // 设计稿尺寸
-    designSize: Size(360, 640),
-    // 是否根据宽度/高度中的最小值进行文本适配(防止字体在窄屏上过大)
-    minTextAdapt: true,
-    // 是否支持分屏模式(平板电脑)
-    splitScreenMode: false,
-    builder: (context, child) {
-      return MaterialApp(
+Widget getRootWidget() => const _AdaptiveApp();
+
+// 让 ScreenUtil 以当前窗口逻辑尺寸作为设计尺寸：缩放恒为 1，
+// 横屏/平板/分屏/折叠屏只改变可用空间，不会按 360×640 设计稿分别放大/压扁。
+class _AdaptiveApp extends StatefulWidget {
+  const _AdaptiveApp();
+
+  @override
+  State<_AdaptiveApp> createState() => _AdaptiveAppState();
+}
+
+class _AdaptiveAppState extends State<_AdaptiveApp>
+    with WidgetsBindingObserver {
+  Size _designSize = const Size(360, 640);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _designSize = _currentWindowSize();
+  }
+
+  Size _currentWindowSize() {
+    final view = WidgetsBinding.instance.platformDispatcher.views.first;
+    final size = view.physicalSize / view.devicePixelRatio;
+    return (size.width <= 0 || size.height <= 0)
+        ? const Size(360, 640)
+        : size;
+  }
+
+  @override
+  void didChangeMetrics() {
+    final size = _currentWindowSize();
+    if (size != _designSize && mounted) {
+      setState(() => _designSize = size);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScreenUtilInit(
+      designSize: _designSize,
+      builder: (context, child) {
+        return MaterialApp(
         // 隐藏调试时右上角显示的debug banner
         debugShowCheckedModeBanner: false,
         navigatorObservers: [routeObserver],
@@ -106,7 +168,12 @@ Widget getRootWidget() {
         darkTheme: buildDarkTheme(),
         themeMode: ThemeMode.system,
         navigatorKey: globalNavigatorKey,
-        builder: FToastBuilder(), // FToast轻提示构建器
+        scaffoldMessengerKey: globalScaffoldMessengerKey,
+        // 全局离线横幅；系统开启“移除动画”时关闭 Hero 共享元素动画
+        builder: (context, child) => HeroMode(
+          enabled: !MediaQuery.disableAnimationsOf(context),
+          child: OfflineBannerShell(child: child ?? const SizedBox.shrink()),
+        ),
         initialRoute: RoutePath.main,
         onGenerateRoute: (settings) {
           // 根据路由名获取对应的 WidgetBuilder
@@ -114,11 +181,14 @@ Widget getRootWidget() {
           if (builder == null) {
             return null;
           }
+          final pageBuilder = _fullBleedRoutes.contains(settings.name)
+              ? builder
+              : _adaptiveBuilder(builder);
           // 判断哪些页面需要slideUp动画
           if (needSlideUp.contains(settings.name)) {
-            return RouteUtils.slideUp(builder, settings: settings);
+            return RouteUtils.slideUp(pageBuilder, settings: settings);
           }
-          return MaterialPageRoute(builder: builder, settings: settings);
+          return MaterialPageRoute(builder: pageBuilder, settings: settings);
         },
         // 语言设置
         locale: Locale('zh'),
@@ -133,7 +203,8 @@ Widget getRootWidget() {
           Locale('zh', 'CH'),
           Locale('en', 'US'),
         ],
-      );
-    },
-  );
+        );
+      },
+    );
+  }
 }

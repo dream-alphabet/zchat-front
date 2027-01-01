@@ -29,20 +29,19 @@ class _AddFriendPageState extends State<AddFriendPage> {
   Widget _buildSearch() {
     return Container(
       width: double.infinity,
-      height: 40.h,
+      height: 48.h,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20.r),
+        borderRadius: BorderRadius.circular(24.r),
         color: AppPalette.of(context).inputBg,
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         spacing: 8.w,
         children: [
-          Icon(MyIcon.search, size: 16.sp, color: AppPalette.of(context).textHint),
+          Icon(MyIcon.search, size: 20.w, color: AppPalette.of(context).textHint),
           Text(
             '搜索 邮箱 / 用户名 / 群号',
-            style: TextStyle(
-              fontSize: 14.sp,
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
               color: AppPalette.of(context).textHint,
             ),
           ),
@@ -63,6 +62,8 @@ class _AddFriendPageState extends State<AddFriendPage> {
     return Semantics(
       button: true,
       label: '$title，$subtitle',
+      excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         child: Container(
@@ -92,16 +93,14 @@ class _AddFriendPageState extends State<AddFriendPage> {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(
-                        fontSize: 15.sp,
-                        fontWeight: FontWeight.w500,
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                         color: palette.textPrimary,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     Text(
                       subtitle,
-                      style: TextStyle(
-                        fontSize: 12.sp,
+                      style: Theme.of(context).textTheme.labelMedium!.copyWith(
                         color: palette.textSecondary,
                       ),
                     ),
@@ -153,6 +152,10 @@ class _AddFriendPageState extends State<AddFriendPage> {
                       Semantics(
                         button: true,
                         label: '搜索联系人',
+                        excludeSemantics: true,
+                        onTap: () {
+                          Navigator.pushNamed(context, RoutePath.searchContact);
+                        },
                         child: InkWell(
                           onTap: () {
                             Navigator.pushNamed(context, RoutePath.searchContact);
@@ -171,7 +174,7 @@ class _AddFriendPageState extends State<AddFriendPage> {
                         },
                       ),
                       _buildActionRow(
-                        icon: MyIcon.newFriend,
+                        icon: MyIcon.groupChat,
                         title: '群聊',
                         subtitle: '查找群聊，扫码加入群聊',
                         onTap: () {
@@ -180,7 +183,7 @@ class _AddFriendPageState extends State<AddFriendPage> {
                         },
                       ),
                       _buildActionRow(
-                        icon: MyIcon.groupChat,
+                        icon: MyIcon.messageAdd,
                         title: '创建群聊',
                         subtitle: '选择好友，创建一个新群聊',
                         showBorder: false,
@@ -195,8 +198,7 @@ class _AddFriendPageState extends State<AddFriendPage> {
                           SizedBox(height: 12.h),
                           Text(
                             '扫码加我为朋友',
-                            style: TextStyle(
-                              fontSize: 13.sp,
+                            style: Theme.of(context).textTheme.bodySmall!.copyWith(
                               color: palette.textSecondary,
                             ),
                           ),
@@ -204,6 +206,10 @@ class _AddFriendPageState extends State<AddFriendPage> {
                           Semantics(
                             button: true,
                             label: '复制我的 ID',
+                            excludeSemantics: true,
+                            onTap: () {
+                              copyText(myId);
+                            },
                             child: InkWell(
                               onTap: () {
                                 copyText(myId);
@@ -220,9 +226,8 @@ class _AddFriendPageState extends State<AddFriendPage> {
                                   children: [
                                     Text(
                                       '我的 ID：$myId',
-                                      style: TextStyle(
+                                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                                         color: palette.textPrimary,
-                                        fontSize: 15.sp,
                                       ),
                                     ),
                                     Icon(

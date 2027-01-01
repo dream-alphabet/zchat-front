@@ -2,18 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get/get.dart';
+import 'package:zchat/common/app_bootstrap.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/common/websocket.dart';
 import 'package:zchat/pages/chat/chat.dart';
 import 'package:zchat/pages/contact/contact.dart';
-import 'package:zchat/pages/discover/discover.dart';
 import 'package:zchat/pages/my/my.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/message.dart';
 import 'package:zchat/stores/session.dart';
 import 'package:zchat/stores/token.dart';
 import 'package:zchat/stores/user.dart';
+import 'package:zchat/widgets/adaptive_content.dart';
 import 'package:zchat/widgets/badge.dart';
 import 'package:zchat/theme/app_theme.dart';
 
@@ -29,27 +30,22 @@ class _MainPageState extends State<MainPage> {
   // 底部tab栏
   final List<_Tab> _tabs = [
     _Tab(
-      icon: 'lib/assets/icon/chat.png',
-      activeIcon: 'lib/assets/icon/chat_active.png',
+      icon: Icons.chat_bubble_outline_rounded,
+      activeIcon: Icons.chat_bubble_rounded,
       text: '聊天',
     ),
     _Tab(
-      icon: 'lib/assets/icon/contact.png',
-      activeIcon: 'lib/assets/icon/contact_active.png',
+      icon: Icons.contacts_outlined,
+      activeIcon: Icons.contacts_rounded,
       text: '通讯录',
     ),
     _Tab(
-      icon: 'lib/assets/icon/discover.png',
-      activeIcon: 'lib/assets/icon/discover_active.png',
-      text: '发现',
-    ),
-    _Tab(
-      icon: 'lib/assets/icon/me.png',
-      activeIcon: 'lib/assets/icon/me_active.png',
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
       text: '我的',
     ),
   ];
-  // 当前激活的tab栏索引（0 聊天 / 1 通讯录 / 2 发现 / 3 我的）
+  // 当前激活的tab栏索引（0 聊天 / 1 通讯录 / 2 我的）
   int _currentTabIndex = 0;
   // 消息store（依赖会话 store，需在 initState 中按顺序注册）
   late final MessageController _messageStore;
@@ -61,38 +57,46 @@ class _MainPageState extends State<MainPage> {
       return _messageStore.chatUnreadTotal.value;
     } else if (tab == '通讯录') {
       return _messageStore.contactUnreadTotal.value;
-    } else if (tab == '发现') {
-      return _messageStore.discoverUnreadTotal.value;
     }
     return 0;
   }
 
-  // 构建底部导航栏项目
-  // 图标 PNG 的笔画是固定的黑/灰，用 ColorFiltered 按选中态重着色：
-  // 选中 = 主色蓝，未选 = 次要灰；深浅色模式都成立
-  Widget _tabIcon(String asset, {required bool active}) {
-    return ColorFiltered(
-      colorFilter: ColorFilter.mode(
-        active ? AppColors.primary : AppPalette.of(context).textSecondary,
-        BlendMode.srcIn,
-      ),
-      child: Image.asset(asset, width: 22.w, height: 22.w),
-    );
+  void _selectTab(int index) {
+    setState(() => _currentTabIndex = index);
   }
 
+  // 构建底部导航栏项目（Material Icons，跟随主题选中/未选色）
   List<BottomNavigationBarItem> _buildTabItems() {
     return List.generate(_tabs.length, (index) {
       int unreadCount = _getUnreadCount(index);
       return BottomNavigationBarItem(
         icon: UnreadCountBadge(
           count: unreadCount,
-          child: _tabIcon(_tabs[index].icon, active: false),
+          child: Icon(_tabs[index].icon, size: 24.w),
         ),
         activeIcon: UnreadCountBadge(
           count: unreadCount,
-          child: _tabIcon(_tabs[index].activeIcon, active: true),
+          child: Icon(_tabs[index].activeIcon, size: 24.w),
         ),
         label: _tabs[index].text,
+      );
+    });
+  }
+
+  // 宽屏（平板/横屏/分屏）使用左侧 NavigationRail 代替手机底部导航
+  List<NavigationRailDestination> _buildRailDestinations() {
+    return List.generate(_tabs.length, (index) {
+      final unreadCount = _getUnreadCount(index);
+      return NavigationRailDestination(
+        icon: UnreadCountBadge(
+          count: unreadCount,
+          child: Icon(_tabs[index].icon),
+        ),
+        selectedIcon: UnreadCountBadge(
+          count: unreadCount,
+          child: Icon(_tabs[index].activeIcon),
+        ),
+        label: Text(_tabs[index].text),
       );
     });
   }
@@ -112,8 +116,8 @@ class _MainPageState extends State<MainPage> {
 
   // 初始化用户信息
   Future<void> _initUser() async {
-    // 初始化token管理器
-    await tokenManager.init();
+    // 等待首帧后的证书/存储/token 初始化完成，再开始拉取数据与连接 WebSocket
+    await appReady.future;
     if (!mounted) return;
     final token = tokenManager.getToken();
     // 如果token为空，跳转到登录页面
@@ -134,27 +138,59 @@ class _MainPageState extends State<MainPage> {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final isWide = MediaQuery.sizeOf(context).width >= 600;
     return Scaffold(
       backgroundColor: palette.pageBg,
       // 顶部状态栏透明跟随页面，底部导航栏跟随 chrome
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: palette.overlay,
         child: SafeArea(
-          bottom: false,
-          // 只通过底部 tab 切换页面，不再支持左右滑动切页
-          child: IndexedStack(
-            index: _currentTabIndex,
+          bottom: isWide,
+          child: Row(
             children: [
-              ChatPage(),
-              ContactPage(),
-              DiscoverPage(),
-              MyPage(),
+              if (isWide)
+                NavigationRail(
+                  selectedIndex: _currentTabIndex,
+                  onDestinationSelected: _selectTab,
+                  backgroundColor: palette.chrome,
+                  labelType: NavigationRailLabelType.all,
+                  selectedIconTheme: IconThemeData(
+                    color: palette.link,
+                    size: 24.w,
+                  ),
+                  unselectedIconTheme: IconThemeData(
+                    color: palette.textSecondary,
+                    size: 24.w,
+                  ),
+                  selectedLabelTextStyle: Theme.of(context).textTheme.labelMedium!.copyWith(
+                    color: palette.link,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  unselectedLabelTextStyle: Theme.of(context).textTheme.labelMedium!.copyWith(
+                    color: palette.textSecondary,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  destinations: _buildRailDestinations(),
+                ),
+              Expanded(
+                child: AdaptiveContent(
+                  // 只通过 tab/rail 切换页面，不再支持左右滑动切页
+                  child: IndexedStack(
+                    index: _currentTabIndex,
+                    children: [
+                      ChatPage(),
+                      ContactPage(),
+                      MyPage(),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
         ),
       ),
-      // 底部导航栏（四个 tab 常驻）
-      bottomNavigationBar: Container(
+      // 手机（<600dp）底部导航栏；宽屏由上方 NavigationRail 承担
+      bottomNavigationBar: isWide ? null : Container(
         decoration: BoxDecoration(
           color: palette.chrome,
           border: Border(
@@ -173,15 +209,10 @@ class _MainPageState extends State<MainPage> {
               enableFeedback: true,
               type: BottomNavigationBarType.fixed,
               elevation: 0,
-              onTap: (index) {
-                // 更新index
-                setState(() {
-                  _currentTabIndex = index;
-                });
-              },
+              onTap: _selectTab,
               currentIndex: _currentTabIndex,
               items: _buildTabItems(),
-              selectedItemColor: AppColors.primary,
+              selectedItemColor: palette.link,
               unselectedItemColor: palette.textSecondary,
               selectedFontSize: 11.sp,
               unselectedFontSize: 11.sp,
@@ -201,8 +232,8 @@ class _MainPageState extends State<MainPage> {
 
 // tab数据类
 class _Tab {
-  final String icon; // 正常显示的图标
-  final String activeIcon; // 激活时的图标
+  final IconData icon; // 正常显示的图标
+  final IconData activeIcon; // 激活时的图标
   final String text; // tab标题
 
   const _Tab({

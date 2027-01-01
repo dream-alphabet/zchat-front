@@ -71,9 +71,8 @@ class _GroupChatPageState extends State<GroupChatPage> {
                   group.contactName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
+                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: palette.textPrimary,
-                    fontSize: 15.sp,
                     fontWeight: FontWeight.w500,
                   ),
                 ),
@@ -110,6 +109,18 @@ class _GroupChatPageState extends State<GroupChatPage> {
                 return Padding(
                   padding: EdgeInsets.symmetric(vertical: 40.h),
                   child: const Center(child: CircularProgressIndicator()),
+                );
+              }
+              if (_userContactController.groupLoadFailed.value) {
+                return Padding(
+                  padding: EdgeInsets.symmetric(vertical: 30.h),
+                  child: ChatBlank(
+                    msg: '网络不可用，无法加载群聊\n请检查网络后重试',
+                    actionText: '重试',
+                    onAction: () {
+                      _userContactController.getGroupList().catchError((_) {});
+                    },
+                  ),
                 );
               }
               return Padding(

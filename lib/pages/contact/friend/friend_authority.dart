@@ -120,12 +120,13 @@ class _FriendAuthorityPageState extends State<FriendAuthorityPage> {
                   children: [
                     Text(
                       title,
-                      style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                        color: palette.textPrimary,
+                      ),
                     ),
                     Text(
                       desc,
-                      style: TextStyle(
-                        fontSize: 12.sp,
+                      style: Theme.of(context).textTheme.labelMedium!.copyWith(
                         color: palette.textSecondary,
                       ),
                     ),

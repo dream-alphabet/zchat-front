@@ -5,7 +5,9 @@ import 'package:zchat/api/group.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/group.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/widgets/header_save_button.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/widgets/unsaved_changes_guard.dart';
 import 'package:zchat/theme/app_theme.dart';
 
 // 群名称
@@ -20,8 +22,8 @@ class _GroupNamePageState extends State<GroupNamePage> {
   // 群聊信息
   Group? _group;
 
-  // 新群名称
-  String _newGroupName = '';
+  // 群名称输入框控制器（预填当前群名，直接改而不是从占位提示重打）
+  final _groupNameController = TextEditingController();
 
   @override
   void initState() {
@@ -33,7 +35,7 @@ class _GroupNamePageState extends State<GroupNamePage> {
             ModalRoute.of(context)!.settings.arguments as Map<String, dynamic>;
         setState(() {
           _group = params['group'];
-          _newGroupName = _group?.groupName ?? '';
+          _groupNameController.text = _group?.groupName ?? '';
         });
       }
     });
@@ -41,45 +43,52 @@ class _GroupNamePageState extends State<GroupNamePage> {
 
   bool _isSaving = false;
 
+  bool get _hasUnsavedChanges =>
+      _groupNameController.text.trim() != (_group?.groupName ?? '');
+
   // 更新群名称
   void _updateGroupName() async {
-    if (_isSaving) return;
-    final newGroupName = _newGroupName.trim();
+    if (_isSaving || !_hasUnsavedChanges) return;
+    final newGroupName = _groupNameController.text.trim();
     if (newGroupName.isEmpty) {
       ToastUtils.showGlobalToast(msg: '群名称不能为空');
       return;
     }
-    _isSaving = true;
+    setState(() => _isSaving = true);
     try {
       await updateGroupApi(
         _group!.groupId,
         UpdateGroupReq(groupName: newGroupName),
       );
-      ToastUtils.showGlobalToast(msg: '修改成功');
       if (!mounted) return;
       Navigator.pop(context);
+      ToastUtils.showGlobalToast(msg: '修改成功');
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      _isSaving = false;
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  // 构建提示
+  // 构建提示（标题已移到 PageHeader）
   Widget _buildNotice() {
-    return Column(
-      spacing: 10.w,
-      children: [
-        Text('修改群聊名称', style: TextStyle(fontSize: 20.sp)),
-        Text('修改群聊名称后，将在群内通知其他成员。'),
-      ],
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 20.w),
+      child: Text(
+        '修改群聊名称后，将在群内通知其他成员。',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall!.copyWith(
+          color: AppPalette.of(context).textSecondary,
+        ),
+      ),
     );
   }
 
   // 构建输入框
   Widget _buildInput() {
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: 25.w, vertical: 10.w),
+    final palette = AppPalette.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 16.w),
       child: Row(
         crossAxisAlignment: .center,
         spacing: 10.w,
@@ -87,10 +96,11 @@ class _GroupNamePageState extends State<GroupNamePage> {
           ContactAvatar(contactId: _group?.groupId ?? '', shape: .rectangle),
           Expanded(
             child: TextField(
-              style: TextStyle(fontSize: 15.sp, color: AppPalette.of(context).textPrimary),
-              onChanged: (value) {
-                _newGroupName = value;
-              },
+              controller: _groupNameController,
+              onChanged: (_) => setState(() {}),
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                color: palette.textPrimary,
+              ),
               textInputAction: .done,
               maxLength: 50,
               maxLines: 1,
@@ -103,9 +113,22 @@ class _GroupNamePageState extends State<GroupNamePage> {
                     required maxLength,
                   }) => const SizedBox.shrink(),
               decoration: InputDecoration(
-                hintText: _group?.groupName ?? '请输入群名称',
-                hintStyle: TextStyle(color: AppPalette.of(context).textHint, fontSize: 15.sp),
-                border: InputBorder.none,
+                filled: true,
+                fillColor: palette.inputBg,
+                hintText: '请输入群名称',
+                hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: palette.textHint,
+                ),
+                constraints: BoxConstraints(minHeight: 48.h),
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: 14.w,
+                  vertical: 12.h,
+                ),
+                isDense: true,
+                border: OutlineInputBorder(
+                  borderSide: BorderSide.none,
+                  borderRadius: BorderRadius.circular(AppRadius.lg.r),
+                ),
               ),
             ),
           ),
@@ -114,44 +137,51 @@ class _GroupNamePageState extends State<GroupNamePage> {
     );
   }
 
-  // 完成按钮
-  Widget _buildFinishBtn() {
-    return PrimaryButton(
-      text: '完成',
-      width: 120.w,
-      height: 44,
-      onPressed: _updateGroupName,
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return UnsavedChangesPopScope(
+      isDirty: () => _hasUnsavedChanges,
+      child: Scaffold(
+        backgroundColor: palette.surface,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: palette.overlay,
+          child: SafeArea(
+            child: Column(
+              children: [
+                PageHeader(
+                  title: '修改群聊名称',
+                  showLeftBackIcon: true,
+                  onBack: () => confirmDiscardAndPop(
+                    context,
+                    isDirty: () => _hasUnsavedChanges,
+                  ),
+                  showRightIcon: true,
+                  showBorder: true,
+                  rightIconList: [
+                    HeaderSaveButton(
+                      busy: _isSaving,
+                      enabled: _hasUnsavedChanges,
+                      onPressed: _updateGroupName,
+                    ),
+                  ],
+                ),
+                SizedBox(height: 16.h),
+                _buildNotice(),
+                SizedBox(height: 12.h),
+                _buildInput(),
+                Expanded(child: SizedBox()),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
   @override
-  Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    return Scaffold(
-      backgroundColor: palette.surface,
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: palette.overlay,
-        child: SafeArea(
-          child: Column(
-            children: [
-            PageHeader(
-              title: '',
-              showLeftBackIcon: true,
-              showBorder: false,
-              showRightIcon: false,
-            ),
-            SizedBox(height: 40.w),
-            _buildNotice(),
-            SizedBox(height: 10.w),
-            _buildInput(),
-            Expanded(child: SizedBox()),
-            SizedBox(height: 20.w),
-            _buildFinishBtn(),
-            SizedBox(height: 20.h),
-          ],
-        ),
-      ),
-      ),
-    );
+  void dispose() {
+    _groupNameController.dispose();
+    super.dispose();
   }
 }

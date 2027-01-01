@@ -160,6 +160,10 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 选中的文本
   String _selectedText = '';
+  // 远端图片加载失败后的重试计数（变化时重建 Image.network 重新请求）
+  int _imageRetryTick = 0;
+  // 视频封面加载失败后的重试计数
+  int _videoCoverRetryTick = 0;
 
   // SelectableText焦点控制器
   final _textFocusNode = FocusNode();
@@ -209,9 +213,8 @@ class _ChatMessageState extends State<ChatMessage> {
         }
         _selectedText = msg.substring(selection.start, selection.end);
       },
-      style: TextStyle(
-        color: _isSelf ? Colors.white : palette.textPrimary,
-        fontSize: 16.sp,
+      style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+        color: _isSelf ? AppColors.onPrimary : palette.textPrimary,
         height: 1.35,
       ),
     );
@@ -255,10 +258,12 @@ class _ChatMessageState extends State<ChatMessage> {
           ]);
         },
         styleSheet: MarkdownStyleSheet(
-          p: TextStyle(color: palette.textPrimary, fontSize: 16.sp),
-          code: TextStyle(
+          p: Theme.of(context).textTheme.bodyLarge!.copyWith(
+            color: palette.textPrimary,
+          ),
+          code: Theme.of(context).textTheme.bodySmall!.copyWith(
+            color: palette.textPrimary,
             backgroundColor: palette.inputBg,
-            fontSize: 14.sp,
           ),
           codeblockDecoration: BoxDecoration(
             color: palette.inputBg,
@@ -284,9 +289,8 @@ class _ChatMessageState extends State<ChatMessage> {
               padding: EdgeInsets.only(top: 4.w),
               child: Text(
                 _markdownExpanded ? '收起' : '展开',
-                style: TextStyle(
-                  fontSize: 13.sp,
-                  color: AppColors.primary,
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                  color: palette.link,
                 ),
               ),
             ),
@@ -303,7 +307,7 @@ class _ChatMessageState extends State<ChatMessage> {
         key: _contentKey,
         padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.h),
         decoration: BoxDecoration(
-          color: _isSelf ? AppColors.primary : palette.bubbleOther,
+          color: _isSelf ? AppColors.primaryFill : palette.bubbleOther,
           borderRadius: BorderRadius.circular(AppRadius.bubble.r),
         ),
         child: _buildTextContent(msg),
@@ -317,8 +321,13 @@ class _ChatMessageState extends State<ChatMessage> {
     final fileName = widget.message.fileName ?? '';
     final fileType = widget.message.fileType ?? -1;
     final fileSize = widget.message.fileSize ?? -1;
+    final localPath = widget.message.localFilePath;
+    final localPending = widget.message.isLocalPending &&
+        localPath != null &&
+        localPath.isNotEmpty;
     // 校验参数
-    if (fileId == -1 || fileName.isEmpty || fileType == -1 || fileSize == -1) {
+    if (!localPending &&
+        (fileId == -1 || fileName.isEmpty || fileType == -1 || fileSize == -1)) {
       return _buildTextMsg('文件不存在');
     }
     // 图片
@@ -336,8 +345,12 @@ class _ChatMessageState extends State<ChatMessage> {
   Widget _buildVoiceMsg() {
     final fileId = widget.message.fileId ?? -1;
     final fileName = widget.message.fileName ?? '';
+    final localPath = widget.message.localFilePath;
+    final localPending = widget.message.isLocalPending &&
+        localPath != null &&
+        localPath.isNotEmpty;
     // 校验参数
-    if (fileId == -1 || fileName.isEmpty) {
+    if (!localPending && (fileId == -1 || fileName.isEmpty)) {
       return _buildTextMsg('语音消息不存在');
     }
     // 时长(秒)
@@ -357,47 +370,63 @@ class _ChatMessageState extends State<ChatMessage> {
       width = 170.w;
     }
     // 语音url
-    final voiceUrl = _getFileUrl(fileId, fileName);
+    final voiceUrl = localPending ? '' : _getFileUrl(fileId, fileName);
     // 语音key(消息id，防止相同文件id的消息互斥失效)
     final voiceKey = '${widget.message.messageId}';
     final palette = AppPalette.of(context);
-    final bubbleColor = _isSelf ? AppColors.primary : palette.bubbleOther;
-    final contentColor = _isSelf ? Colors.white : palette.textPrimary;
-    return _buildMsgLayout(
-      child: GestureDetector(
-        onTap: () {
-          unawaited(VoicePlayer.instance.play(key: voiceKey, url: voiceUrl));
-        },
-        child: ValueListenableBuilder<String?>(
-          valueListenable: VoicePlayer.instance.playingKey,
-          builder: (context, playingKey, _) {
-            final playing = playingKey == voiceKey;
-            return Container(
-              key: _contentKey,
-              width: width,
-              alignment: _isSelf ? Alignment.centerRight : Alignment.centerLeft,
-              padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.h),
-              decoration: BoxDecoration(
-                color: bubbleColor,
-                borderRadius: BorderRadius.circular(AppRadius.bubble.r),
-              ),
-              child: Row(
-                mainAxisSize: .min,
-                children: [
-                  // 喇叭图标在气泡靠近箭头的一侧
-                  if (!_isSelf) _buildVoiceIcon(playing, contentColor),
-                  if (!_isSelf) SizedBox(width: 6.w),
-                  Text(
-                    '$duration″',
-                    style: TextStyle(color: contentColor, fontSize: 14.sp),
-                  ),
-                  if (_isSelf) SizedBox(width: 6.w),
-                  if (_isSelf) _buildVoiceIcon(playing, contentColor),
-                ],
-              ),
+    final bubbleColor = _isSelf ? AppColors.primaryFill : palette.bubbleOther;
+    final contentColor = _isSelf ? AppColors.onPrimary : palette.textPrimary;
+    final onPlay = localPending
+        ? null
+        : () {
+            unawaited(
+              VoicePlayer.instance.play(key: voiceKey, url: voiceUrl),
             );
-          },
-        ),
+          };
+    return _buildMsgLayout(
+      child: ValueListenableBuilder<String?>(
+        valueListenable: VoicePlayer.instance.playingKey,
+        builder: (context, playingKey, _) {
+          final playing = playingKey == voiceKey;
+          return Semantics(
+            button: true,
+            label: '语音消息，$duration 秒${playing ? '，正在播放' : ''}',
+            excludeSemantics: true,
+            liveRegion: true,
+            onTap: onPlay,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onPlay,
+              child: Container(
+                key: _contentKey,
+                width: width,
+                alignment:
+                    _isSelf ? Alignment.centerRight : Alignment.centerLeft,
+                padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.h),
+                decoration: BoxDecoration(
+                  color: bubbleColor,
+                  borderRadius: BorderRadius.circular(AppRadius.bubble.r),
+                ),
+                child: Row(
+                  mainAxisSize: .min,
+                  children: [
+                    // 喇叭图标在气泡靠近箭头的一侧
+                    if (!_isSelf) _buildVoiceIcon(playing, contentColor),
+                    if (!_isSelf) SizedBox(width: 6.w),
+                    Text(
+                      '$duration″',
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: contentColor,
+                      ),
+                    ),
+                    if (_isSelf) SizedBox(width: 6.w),
+                    if (_isSelf) _buildVoiceIcon(playing, contentColor),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -428,35 +457,39 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 构建普通文件消息
   Widget _buildNormalFileMsg(int fileId, String fileName, int fileSize) {
+    final localPending = widget.message.isLocalPending;
     return GestureDetector(
-      onTap: () {
-        showMyBottomSheet(context, [
-          SheetItem('保存到本地', () async {
-            try {
-              final dir = await getDownloadsDirectory();
-              final fileUrl = _getFileUrl(fileId, fileName);
-              final safeName = safeDownloadFileName(fileName);
-              final saveDir = Directory('${dir?.path ?? '/Downloads'}/zchat_app');
-              await saveDir.create(recursive: true);
-              final savePath = '${saveDir.path}/$safeName';
-              await Dio().download(
-                fileUrl,
-                savePath,
-                options: Options(headers: tokenManager.authHeaders),
-              );
-              if (!mounted) return;
-              ToastUtils.showGlobalToast(
-                msg: '已保存到: $savePath',
-                duration: const Duration(seconds: 2),
-              );
-            } catch (_) {
-              if (mounted) {
-                ToastUtils.showGlobalToast(msg: '保存失败');
-              }
-            }
-          }),
-        ]);
-      },
+      onTap: localPending
+          ? null
+          : () {
+              showMyBottomSheet(context, [
+                SheetItem('保存到本地', () async {
+                  try {
+                    final dir = await getDownloadsDirectory();
+                    final fileUrl = _getFileUrl(fileId, fileName);
+                    final safeName = safeDownloadFileName(fileName);
+                    final saveDir =
+                        Directory('${dir?.path ?? '/Downloads'}/zchat_app');
+                    await saveDir.create(recursive: true);
+                    final savePath = '${saveDir.path}/$safeName';
+                    await Dio().download(
+                      fileUrl,
+                      savePath,
+                      options: Options(headers: tokenManager.authHeaders),
+                    );
+                    if (!mounted) return;
+                    ToastUtils.showGlobalToast(
+                      msg: '已保存到: $savePath',
+                      duration: const Duration(seconds: 2),
+                    );
+                  } catch (_) {
+                    if (mounted) {
+                      ToastUtils.showGlobalToast(msg: '保存失败');
+                    }
+                  }
+                }),
+              ]);
+            },
       child: _buildMsgLayout(
         child: Container(
           key: _contentKey,
@@ -464,7 +497,7 @@ class _ChatMessageState extends State<ChatMessage> {
           padding: EdgeInsets.all(12.w),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.lg.r),
-            color: _isSelf ? AppColors.primary : AppPalette.of(context).surface,
+            color: _isSelf ? AppColors.primaryFill : AppPalette.of(context).surface,
             border: _isSelf ? null : Border.all(color: AppPalette.of(context).divider),
           ),
           child: Row(
@@ -478,18 +511,16 @@ class _ChatMessageState extends State<ChatMessage> {
                   children: [
                     Text(
                       fileName,
-                      style: TextStyle(
-                        color: _isSelf ? Colors.white : AppPalette.of(context).textPrimary,
-                        fontSize: 15.sp,
-                        fontWeight: FontWeight.w500,
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                        color: _isSelf ? AppColors.onPrimary : AppPalette.of(context).textPrimary,
                         overflow: .ellipsis,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                     Text(
                       _formatFileSize(fileSize),
-                      style: TextStyle(
-                        color: _isSelf ? Colors.white70 : AppPalette.of(context).textSecondary,
-                        fontSize: 13.sp,
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: _isSelf ? AppColors.onPrimary : AppPalette.of(context).textSecondary,
                       ),
                     ),
                   ],
@@ -497,7 +528,7 @@ class _ChatMessageState extends State<ChatMessage> {
               ),
               Icon(
                 MyIcon.fileMsg,
-                color: _isSelf ? Colors.white : AppColors.primary,
+                color: _isSelf ? AppColors.onPrimary : AppColors.primary,
                 size: 44.w,
               ),
             ],
@@ -513,25 +544,53 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 构建视频消息
   Widget _buildVideoMsg(int fileId, String fileName) {
+    final localPath = widget.message.localFilePath;
+    if (widget.message.isLocalPending &&
+        localPath != null &&
+        localPath.isNotEmpty) {
+      return _buildPadding(
+        child: Container(
+          key: _contentKey,
+          width: 160.w,
+          height: 120.w,
+          decoration: BoxDecoration(
+            color: AppColors.mediaBlack,
+            borderRadius: .circular(AppRadius.lg.r),
+          ),
+          alignment: Alignment.center,
+          child: Icon(
+            Icons.play_circle_outline_rounded,
+            color: AppColors.onMedia,
+            size: 50.w,
+          ),
+        ),
+      );
+    }
     // 视频url
     final videoUrl = _getFileUrl(fileId, fileName);
     // 封面url
     final coverUrl = _getFileUrl(fileId, fileName, isCover: true);
+    void openVideo() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (ctx) => VideoPreview(
+            videoUrl: videoUrl,
+            messageId: widget.message.messageId,
+          ),
+        ),
+      );
+    }
     return _buildPadding(
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: 200.w, maxHeight: 400.w),
-        child: GestureDetector(
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (ctx) => VideoPreview(
-                  videoUrl: videoUrl,
-                  messageId: widget.message.messageId,
-                ),
-              ),
-            );
-          },
+        child: Semantics(
+          button: true,
+          label: '视频消息',
+          excludeSemantics: true,
+          onTap: openVideo,
+          child: GestureDetector(
+          onTap: openVideo,
           child: Hero(
             tag: '$videoUrl-${widget.message.messageId}',
             child: Stack(
@@ -542,26 +601,63 @@ class _ChatMessageState extends State<ChatMessage> {
                   borderRadius: .circular(AppRadius.lg.r),
                   child: Image.network(
                     coverUrl,
+                    key: ValueKey(
+                      'video_${widget.message.messageId}_$_videoCoverRetryTick',
+                    ),
                     headers: tokenManager.authHeaders,
                     fit: BoxFit.fitWidth,
                     cacheWidth: _imageCacheWidth,
-                    errorBuilder: (ctx, _, _) => Container(
-                      width: 200.w,
-                      height: 200.w,
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        borderRadius: .circular(AppRadius.lg.r),
+                    errorBuilder: (ctx, _, _) => Semantics(
+                      button: true,
+                      label: '封面加载失败，点击重试',
+                      liveRegion: true,
+                      excludeSemantics: true,
+                      onTap: () =>
+                          setState(() => _videoCoverRetryTick++),
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () =>
+                            setState(() => _videoCoverRetryTick++),
+                        child: Container(
+                          width: 200.w,
+                          height: 200.w,
+                          decoration: BoxDecoration(
+                            color: AppPalette.of(ctx).inputBg,
+                            borderRadius: .circular(AppRadius.lg.r),
+                          ),
+                          alignment: Alignment.center,
+                          padding: EdgeInsets.all(10.w),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 4.h,
+                            children: [
+                              Icon(
+                                Icons.broken_image_outlined,
+                                size: 24.w,
+                                color: AppPalette.of(ctx).textHint,
+                              ),
+                              Text(
+                                '封面加载失败，点击重试',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                                  color: AppPalette.of(ctx).textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
                 ),
                 Icon(
                   Icons.play_circle_outline_rounded,
-                  color: Colors.white,
+                  color: AppColors.onMedia,
                   size: 50.w,
                 ),
               ],
             ),
+          ),
           ),
         ),
       ),
@@ -586,6 +682,40 @@ class _ChatMessageState extends State<ChatMessage> {
 
   // 构建图片消息
   Widget _buildImageMsg(int fileId, String fileName) {
+    final localPath = widget.message.localFilePath;
+    if (widget.message.isLocalPending &&
+        localPath != null &&
+        localPath.isNotEmpty) {
+      return _buildPadding(
+        child: Semantics(
+          image: true,
+          label: '图片消息',
+          child: ConstrainedBox(
+            key: _contentKey,
+            constraints: BoxConstraints(maxWidth: 200.w, maxHeight: 400.w),
+            child: ClipRRect(
+              borderRadius: .circular(AppRadius.lg.r),
+              child: Image.file(
+                File(localPath),
+                fit: BoxFit.fitWidth,
+                cacheWidth: _imageCacheWidth,
+                errorBuilder: (ctx, _, _) => Container(
+                  width: 140.w,
+                  height: 140.w,
+                  color: AppPalette.of(ctx).inputBg,
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.broken_image_outlined,
+                    color: AppPalette.of(ctx).textHint,
+                    size: 32.w,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final imageUrl = _getFileUrl(fileId, fileName);
     return _buildPadding(
       child: Hero(
@@ -593,17 +723,74 @@ class _ChatMessageState extends State<ChatMessage> {
         child: ConstrainedBox(
           key: _contentKey,
           constraints: BoxConstraints(maxWidth: 200.w, maxHeight: 400.w),
-          child: GestureDetector(
-            onTap: () {
-              _previewImage(imageUrl);
-            },
-            child: ClipRRect(
-              borderRadius: .circular(AppRadius.lg.r),
-              child: Image.network(
-                imageUrl,
-                headers: tokenManager.authHeaders,
-                fit: BoxFit.fitWidth,
-                cacheWidth: _imageCacheWidth,
+          child: Semantics(
+            image: true,
+            label: '图片消息',
+            child: GestureDetector(
+              onTap: () {
+                _previewImage(imageUrl);
+              },
+              child: ClipRRect(
+                borderRadius: .circular(AppRadius.lg.r),
+                child: Image.network(
+                  imageUrl,
+                  key: ValueKey(
+                    'img_${widget.message.messageId}_$_imageRetryTick',
+                  ),
+                  headers: tokenManager.authHeaders,
+                  fit: BoxFit.fitWidth,
+                  cacheWidth: _imageCacheWidth,
+                  loadingBuilder: (ctx, child, progress) {
+                    if (progress == null) return child;
+                    return Container(
+                      width: 140.w,
+                      height: 140.w,
+                      color: AppPalette.of(ctx).inputBg,
+                      alignment: Alignment.center,
+                      child: SizedBox(
+                        width: 20.w,
+                        height: 20.w,
+                        child: const CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    );
+                  },
+                  errorBuilder: (ctx, _, _) => Semantics(
+                    button: true,
+                    label: '图片加载失败，点击重试',
+                    liveRegion: true,
+                    excludeSemantics: true,
+                    onTap: () => setState(() => _imageRetryTick++),
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => setState(() => _imageRetryTick++),
+                      child: Container(
+                        width: 140.w,
+                        height: 140.w,
+                        color: AppPalette.of(ctx).inputBg,
+                        alignment: Alignment.center,
+                        padding: EdgeInsets.all(8.w),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 4.h,
+                          children: [
+                            Icon(
+                              Icons.broken_image_outlined,
+                              size: 24.w,
+                              color: AppPalette.of(ctx).textHint,
+                            ),
+                            Text(
+                              '图片加载失败，点击重试',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                                color: AppPalette.of(ctx).textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
@@ -659,7 +846,7 @@ class _ChatMessageState extends State<ChatMessage> {
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) => Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: AppColors.mediaBlack,
           body: GestureDetector(
             onTap: () {
               Navigator.pop(context);
@@ -692,9 +879,8 @@ class _ChatMessageState extends State<ChatMessage> {
     return Text(
       text,
       textAlign: .center,
-      style: TextStyle(
+      style: Theme.of(context).textTheme.bodySmall!.copyWith(
         color: AppPalette.of(context).textHint,
-        fontSize: 13.sp,
       ),
     );
   }
@@ -766,7 +952,7 @@ class _ChatMessageState extends State<ChatMessage> {
           width: 230.w,
           padding: EdgeInsets.all(12.w),
           decoration: BoxDecoration(
-            color: _isSelf ? AppColors.primary : AppPalette.of(context).bubbleOther,
+            color: _isSelf ? AppColors.primaryFill : AppPalette.of(context).bubbleOther,
             borderRadius: .circular(AppRadius.lg.r),
           ),
           child: Column(
@@ -776,10 +962,8 @@ class _ChatMessageState extends State<ChatMessage> {
                 children: [
                   Text(
                     '聊天记录',
-                    style: TextStyle(
-                      color: _isSelf ? Colors.white : AppPalette.of(context).textPrimary,
-                      fontSize: 15.sp,
-                      fontWeight: FontWeight.w600,
+                    style: Theme.of(context).textTheme.titleSmall!.copyWith(
+                      color: _isSelf ? AppColors.onPrimary : AppPalette.of(context).textPrimary,
                     ),
                   ),
                   Spacer(),
@@ -791,10 +975,9 @@ class _ChatMessageState extends State<ChatMessage> {
                     ),
                     child: Text(
                       '[$count条聊天记录]',
-                      style: TextStyle(
-                        fontSize: 11.sp,
+                      style: Theme.of(context).textTheme.labelSmall!.copyWith(
                         color: _isSelf
-                            ? Colors.white70
+                            ? AppColors.onPrimary
                             : AppPalette.of(context).textSecondary,
                       ),
                     ),
@@ -805,7 +988,7 @@ class _ChatMessageState extends State<ChatMessage> {
               Divider(
                 height: 1,
                 color: _isSelf
-                    ? const Color.fromRGBO(255, 255, 255, 0.25)
+                    ? AppColors.onMediaDivider
                     : AppPalette.of(context).divider,
               ),
               SizedBox(height: 8.w),
@@ -813,11 +996,10 @@ class _ChatMessageState extends State<ChatMessage> {
                 preview,
                 maxLines: 2,
                 overflow: .ellipsis,
-                style: TextStyle(
-                  fontSize: 13.sp,
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
                   height: 1.4,
                   color: _isSelf
-                      ? const Color.fromRGBO(255, 255, 255, 0.85)
+                      ? AppColors.onPrimary
                       : AppPalette.of(context).textSecondary,
                 ),
               ),
@@ -840,14 +1022,12 @@ class _ChatMessageState extends State<ChatMessage> {
             child: Column(
               spacing: 5.w,
               children: [
-                Icon(items[index].icon, color: Colors.white, size: 20.sp),
+                Icon(items[index].icon, color: AppColors.onMedia, size: 20.sp),
                 Text(
                   items[index].text,
-                  style: TextStyle(
-                    fontSize: 14.sp,
-                    color: Colors.white,
+                  style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                    color: AppColors.onMedia,
                     decoration: .none,
-                    fontWeight: .normal,
                   ),
                 ),
               ],
@@ -865,7 +1045,7 @@ class _ChatMessageState extends State<ChatMessage> {
       child: Container(
         padding: .symmetric(horizontal: 15.w),
         decoration: BoxDecoration(
-          color: const Color.fromRGBO(75, 75, 75, 1),
+          color: AppColors.mediaMenuBg,
           borderRadius: .circular(8.r),
         ),
         child: _buildContextMenuItems(items),
@@ -1098,7 +1278,7 @@ class _ChatMessageState extends State<ChatMessage> {
       }
     }
     final palette = AppPalette.of(context);
-    final contentColor = _isSelf ? Colors.white : palette.textPrimary;
+    final contentColor = _isSelf ? AppColors.onPrimary : palette.textPrimary;
     return _buildMsgLayout(
       child: GestureDetector(
         onTap: () {
@@ -1108,7 +1288,7 @@ class _ChatMessageState extends State<ChatMessage> {
           key: _contentKey,
           padding: EdgeInsets.symmetric(horizontal: 12.w, vertical: 9.h),
           decoration: BoxDecoration(
-            color: _isSelf ? AppColors.primary : palette.bubbleOther,
+            color: _isSelf ? AppColors.primaryFill : palette.bubbleOther,
             borderRadius: .circular(AppRadius.bubble.r),
           ),
           child: Row(
@@ -1117,7 +1297,9 @@ class _ChatMessageState extends State<ChatMessage> {
             children: [
               Text(
                 content,
-                style: TextStyle(color: contentColor, fontSize: 15.sp),
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: contentColor,
+                ),
               ),
               Icon(icon, size: 18.sp, color: contentColor),
             ],
@@ -1205,24 +1387,43 @@ class _ChatMessageState extends State<ChatMessage> {
   Widget _buildSelectCheckbox() {
     final palette = AppPalette.of(context);
     final selectable = widget.onSelectTap != null;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: selectable ? widget.onSelectTap : null,
-      child: Container(
-        width: 20.w,
-        height: 20.w,
-        margin: EdgeInsets.only(top: 16.h),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: widget.selected ? AppColors.primary : palette.surface,
-          border: Border.all(
-            color: widget.selected ? AppColors.primary : palette.arrowRight,
-            width: 1.5,
+    final onTap = selectable ? widget.onSelectTap : null;
+    final preview = messageContentPreview(widget.message);
+    final shortPreview =
+        preview.length > 24 ? '${preview.substring(0, 24)}…' : preview;
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      liveRegion: true,
+      label: '消息：$shortPreview',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        // 视觉仍是 20dp 圆点，命中区扩大到 44×44dp
+        child: SizedBox(
+          width: 48.w,
+          height: 48.w,
+          child: Center(
+            child: Container(
+              width: 20.w,
+              height: 20.w,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: widget.selected ? AppColors.primary : palette.surface,
+                border: Border.all(
+                  color:
+                      widget.selected ? AppColors.primary : palette.arrowRight,
+                  width: 1.5,
+                ),
+              ),
+              child: widget.selected
+                  ? Icon(Icons.check, size: 14.w, color: AppColors.onPrimary)
+                  : null,
+            ),
           ),
         ),
-        child: widget.selected
-            ? Icon(Icons.check, size: 14.w, color: Colors.white)
-            : null,
       ),
     );
   }
@@ -1269,8 +1470,7 @@ class _ChatMessageState extends State<ChatMessage> {
                       padding: .only(left: 6.w),
                       child: Text(
                         widget.message.sendUserNickname ?? '',
-                        style: TextStyle(
-                          fontSize: 12.sp,
+                        style: Theme.of(context).textTheme.labelMedium!.copyWith(
                           color: palette.textSecondary,
                         ),
                       ),
@@ -1305,11 +1505,13 @@ class _ChatMessageState extends State<ChatMessage> {
         spacing: 8.w,
         children: [
           _buildLocalStatus(),
-          Container(
-            constraints: BoxConstraints(maxWidth: 250.w),
-            child: Opacity(
-              opacity: widget.message.localFailed ? 0.55 : 1,
-              child: _buildMsgContent(),
+          Flexible(
+            child: Container(
+              constraints: BoxConstraints(maxWidth: 250.w),
+              child: Opacity(
+                opacity: widget.message.localFailed ? 0.55 : 1,
+                child: _buildMsgContent(),
+              ),
             ),
           ),
           IgnorePointer(
@@ -1328,19 +1530,28 @@ class _ChatMessageState extends State<ChatMessage> {
       return Semantics(
         button: true,
         label: '发送失败，点击重试',
+        excludeSemantics: true,
+        onTap: widget.onRetry,
         child: InkWell(
           onTap: widget.onRetry,
           customBorder: const CircleBorder(),
-          child: Padding(
-            padding: EdgeInsets.all(6.w),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: 48.w, minHeight: 48.h),
             child: Column(
               mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.error_outline, color: AppColors.danger, size: 22.w),
+                Icon(
+                  Icons.error_outline,
+                  color: AppPalette.of(context).dangerText,
+                  size: 22.w,
+                ),
                 SizedBox(height: 2.h),
                 Text(
                   '重试',
-                  style: TextStyle(color: AppColors.danger, fontSize: 11.sp),
+                  style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                    color: AppPalette.of(context).dangerText,
+                  ),
                 ),
               ],
             ),
@@ -1386,7 +1597,7 @@ class ContextMenuArrowPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color.fromRGBO(75, 75, 75, 1)
+      ..color = AppColors.mediaMenuBg
       ..style = .fill;
 
     final path = Path();
@@ -1446,6 +1657,17 @@ class _VoicePlayingIconState extends State<_VoicePlayingIcon>
       vsync: this,
       duration: const Duration(milliseconds: 800),
     )..repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 系统开启“移除动画”时停止跳动，保留静态音波
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
   }
 
   @override

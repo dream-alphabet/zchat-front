@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:zchat/theme/app_theme.dart';
 
-// 自定义对话框：替代系统 CupertinoAlertDialog / AlertDialog，颜色圆角全部走主题 token
+// Material 3 对话框：牌子色由主题 token 控制，破坏性操作保留 danger 文案色
 Future<T?> showAppDialog<T>({
   required BuildContext context,
   String? title,
@@ -15,113 +15,69 @@ Future<T?> showAppDialog<T>({
     barrierDismissible: barrierDismissible,
     builder: (ctx) {
       final palette = AppPalette.of(ctx);
-      return Dialog(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        insetPadding: EdgeInsets.symmetric(horizontal: 32.w),
-        child: Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: palette.surface,
-            borderRadius: BorderRadius.circular(16.r),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: EdgeInsets.fromLTRB(24.w, 24.h, 24.w, 8.h),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (title != null && title.isNotEmpty) ...[
-                      Text(
-                        title,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 17.sp,
-                          fontWeight: FontWeight.w600,
-                          color: palette.textPrimary,
-                        ),
-                      ),
-                      SizedBox(height: 10.h),
-                    ],
-                    ConstrainedBox(
-                      constraints: BoxConstraints(maxHeight: 360.h),
-                      child: SingleChildScrollView(
-                        child: Text(
-                          content,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 15.sp,
-                            height: 1.45,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
+      return AlertDialog(
+        backgroundColor: palette.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16.r),
+        ),
+        title: (title == null || title.isEmpty)
+            ? null
+            : Text(
+                title,
+                textAlign: TextAlign.center,
+                style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                      color: palette.textPrimary,
                     ),
-                  ],
-                ),
               ),
-              SizedBox(height: 8.h),
-              Container(
-                height: 0.5,
-                color: palette.divider,
-              ),
-              if (actions.length == 1)
-                _buildActionButton(ctx, actions.first, expand: true)
-              else
-                Row(
-                  children: [
-                    for (var i = 0; i < actions.length; i++) ...[
-                      if (i > 0) Container(width: 0.5, height: 52.h, color: palette.divider),
-                      Expanded(
-                        child: _buildActionButton(ctx, actions[i], expand: false),
-                      ),
-                    ],
-                  ],
-                ),
-            ],
+        content: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: 360.h),
+          child: SingleChildScrollView(
+            child: Text(
+              content,
+              textAlign: TextAlign.center,
+              style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                    height: 1.45,
+                    color: palette.textSecondary,
+                  ),
+            ),
           ),
         ),
+        actions: [
+          for (final action in actions)
+            _buildActionButton<T>(ctx, action, palette),
+        ],
+        actionsPadding: EdgeInsets.symmetric(horizontal: 8.w, vertical: 4.h),
+        actionsAlignment: MainAxisAlignment.end,
       );
     },
   );
 }
 
-// 对话框按钮：文字按钮（取消用次要色，确认用主色/危险色）
-Widget _buildActionButton(
+// 对话框按钮：Material TextButton（取消用次要色，确认用主色/危险色）
+Widget _buildActionButton<T>(
   BuildContext context,
-  AppDialogAction action, {
-  required bool expand,
-}) {
-  final palette = AppPalette.of(context);
+  AppDialogAction action,
+  AppPalette palette,
+) {
   final color = switch (action.style) {
-    AppDialogActionStyle.primary => AppColors.primary,
-    AppDialogActionStyle.danger => AppColors.danger,
+    AppDialogActionStyle.primary => palette.link,
+    AppDialogActionStyle.danger => palette.dangerText,
     AppDialogActionStyle.normal => palette.textSecondary,
   };
-  return Semantics(
-    button: true,
-    label: action.label,
-    child: InkWell(
-      onTap: () {
-        Navigator.pop(context, action.result);
-        action.onTap?.call();
-      },
-      child: SizedBox(
-        width: expand ? double.infinity : null,
-        height: 52.h,
-        child: Center(
-          child: Text(
-            action.label,
-            style: TextStyle(
-              fontSize: 16.sp,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ),
-      ),
+  return TextButton(
+    onPressed: () {
+      Navigator.pop(context, action.result);
+      action.onTap?.call();
+    },
+    style: TextButton.styleFrom(
+      foregroundColor: color,
+      minimumSize: Size(48.w, 48.h),
+      padding: EdgeInsets.symmetric(horizontal: 14.w),
+    ),
+    child: Text(
+      action.label,
+      style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color),
     ),
   );
 }

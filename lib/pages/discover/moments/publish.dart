@@ -191,6 +191,8 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
           Semantics(
             button: true,
             label: '取消',
+            excludeSemantics: true,
+            onTap: _cancelPublish,
             child: InkWell(
               onTap: _cancelPublish,
               borderRadius: BorderRadius.circular(AppRadius.md.w),
@@ -201,23 +203,22 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
                 ),
                 child: Text(
                   '取消',
-                  style: TextStyle(fontSize: 16.sp, color: palette.textPrimary),
+                  style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+                    color: palette.textPrimary,
+                  ),
                 ),
               ),
             ),
           ),
           Text(
             '发表动态',
-            style: TextStyle(
-              fontSize: 16.sp,
-              fontWeight: FontWeight.w600,
+            style: Theme.of(context).textTheme.titleMedium!.copyWith(
               color: palette.textPrimary,
             ),
           ),
           PrimaryButton(
             text: '发表',
-            height: 36,
-            fontSize: 15,
+            height: 48,
             busy: _isPublishing,
             onPressed: _isEmpty ? null : _publish,
           ),
@@ -244,12 +245,13 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
             required isFocused,
             required maxLength,
           }) => SizedBox(),
-      style: TextStyle(fontSize: 16.sp, color: AppPalette.of(context).textPrimary),
+      style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+        color: AppPalette.of(context).textPrimary,
+      ),
       decoration: InputDecoration(
         filled: false,
         hintText: '这一刻的想法…',
-        hintStyle: TextStyle(
-          fontSize: 16.sp,
+        hintStyle: Theme.of(context).textTheme.bodyLarge!.copyWith(
           color: AppPalette.of(context).textHint,
         ),
         border: .none,
@@ -298,7 +300,7 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) => Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: AppColors.mediaBlack,
           body: GestureDetector(
             onTap: () {
               Navigator.pop(context);
@@ -355,20 +357,33 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
             ),
           ),
         ),
-        // 右上角删除按钮
+        // 右上角删除按钮：视觉 22dp 圆点，命中区 44×44dp
         Positioned(
-          top: -6.w,
-          right: -6.w,
-          child: GestureDetector(
+          top: 0,
+          right: 0,
+          child: Semantics(
+            button: true,
+            label: '删除图片',
+            excludeSemantics: true,
             onTap: () => _removeImage(index),
-            child: Container(
-              width: 22.w,
-              height: 22.w,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: Colors.black54,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _removeImage(index),
+              child: SizedBox(
+                width: 48.w,
+                height: 48.w,
+                child: Center(
+                  child: Container(
+                    width: 22.w,
+                    height: 22.w,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.mediaScrim,
+                    ),
+                    child: Icon(Icons.close, color: AppColors.onMedia, size: 14.w),
+                  ),
+                ),
               ),
-              child: Icon(Icons.close, color: Colors.white, size: 14.w),
             ),
           ),
         ),
@@ -441,11 +456,16 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
         showMyBottomSheet(
           context,
           _visibleOptions.map((option) {
-            return SheetItem(option['label'], () {
-              setState(() {
-                _visibleType = option['value'];
-              });
-            });
+            return SheetItem(
+              option['label'],
+              () {
+                setState(() {
+                  _visibleType = option['value'];
+                });
+              },
+              subtitle: option['desc'],
+              selected: option['value'] == _visibleType,
+            );
           }).toList(),
         );
       },
@@ -463,16 +483,14 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
             Icon(MyIcon.personCard, size: 20.w, color: AppPalette.of(context).textSecondary),
             Text(
               '谁可以看',
-              style: TextStyle(
-                fontSize: 15.sp,
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: AppPalette.of(context).textPrimary,
               ),
             ),
             const Spacer(),
             Text(
               _visibleLabel,
-              style: TextStyle(
-                fontSize: 14.sp,
+              style: Theme.of(context).textTheme.bodySmall!.copyWith(
                 color: AppPalette.of(context).textHint,
               ),
             ),
@@ -513,10 +531,7 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
               children: List.generate(contacts.length, (index) {
                 final contact = contacts[index];
                 return Container(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: 10.w,
-                    vertical: 6.w,
-                  ),
+                  padding: EdgeInsets.only(left: 10.w, right: 2.w),
                   decoration: BoxDecoration(
                     color: AppPalette.of(context).inputBg,
                     borderRadius: BorderRadius.circular(AppRadius.pill.r),
@@ -532,17 +547,29 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
                       ),
                       Text(
                         contact.contactName,
-                        style: TextStyle(
-                          fontSize: 13.sp,
+                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
                           color: AppPalette.of(context).textPrimary,
                         ),
                       ),
-                      GestureDetector(
+                      Semantics(
+                        button: true,
+                        label: '移除联系人 ${contact.contactName}',
+                        excludeSemantics: true,
                         onTap: () => _removeVisibleUser(contact.contactId),
-                        child: Icon(
-                          Icons.close,
-                          size: 14.w,
-                          color: AppPalette.of(context).textHint,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _removeVisibleUser(contact.contactId),
+                          child: SizedBox(
+                            width: 48.w,
+                            height: 48.w,
+                            child: Center(
+                              child: Icon(
+                                Icons.close,
+                                size: 14.w,
+                                color: AppPalette.of(context).textHint,
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -570,8 +597,7 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
                   ),
                   Text(
                     contacts.isEmpty ? '选择联系人' : '继续添加',
-                    style: TextStyle(
-                      fontSize: 13.sp,
+                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
                       color: AppPalette.of(context).textHint,
                     ),
                   ),
@@ -613,19 +639,26 @@ class _MomentsPublishPageState extends State<MomentsPublishPage> {
           value: palette.overlay
               .copyWith(systemNavigationBarColor: Colors.transparent),
           child: SafeArea(
-            child: ListView(
+            child: Column(
               children: [
+                // 顶栏固定，不随内容/键盘滚动出视口
                 _buildTop(),
-                SizedBox(height: 16.h),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 20.w),
-                  child: Column(
-                    crossAxisAlignment: .start,
-                    spacing: 12.h,
+                Expanded(
+                  child: ListView(
                     children: [
-                      _buildTextInput(),
-                      _buildImageUpload(),
-                      _buildConfig(),
+                      SizedBox(height: 16.h),
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 20.w),
+                        child: Column(
+                          crossAxisAlignment: .start,
+                          spacing: 12.h,
+                          children: [
+                            _buildTextInput(),
+                            _buildImageUpload(),
+                            _buildConfig(),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

@@ -1,24 +1,35 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:get_storage/get_storage.dart';
+import 'package:zchat/common/app_bootstrap.dart';
 import 'package:zchat/routes/index.dart';
 import 'package:zchat/stores/token.dart';
 
-void main() async {
+void main() {
   // 确保 WidgetsBinding 已初始化
   WidgetsFlutterBinding.ensureInitialized();
-  // 自签名证书只信任随包内置的 CA（用于局域网/自建 HTTPS 服务）
-  await _initHttpsTrust();
   // 初始化 ScreenUtil，必须在 runApp 之前
   ScreenUtil.ensureScreenSize();
-  // 初始化getx持久化工具
-  await GetStorage.init();
-  // 提前初始化 token，保证首屏图片/文件请求就能带上登录 token
-  await tokenManager.init();
+  // 先渲染首帧，证书/存储/token 在首帧之后异步初始化
   runApp(getRootWidget());
+  unawaited(_bootstrap());
+}
+
+Future<void> _bootstrap() async {
+  try {
+    // 自签名证书只信任随包内置的 CA（用于局域网/自建 HTTPS 服务）
+    await _initHttpsTrust();
+    // 初始化 getx 持久化工具
+    await GetStorage.init();
+    // 提前初始化 token，保证后续图片/文件请求就能带上登录 token
+    await tokenManager.init();
+  } finally {
+    if (!appReady.isCompleted) appReady.complete();
+  }
 }
 
 Future<void> _initHttpsTrust() async {

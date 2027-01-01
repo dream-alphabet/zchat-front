@@ -9,6 +9,7 @@ import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/message.dart';
 import 'package:zchat/theme/app_theme.dart';
 import 'package:zchat/widgets/chat_blank.dart';
+import 'package:zchat/widgets/contact_index_rail.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
 import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/widgets/page_header.dart';
@@ -42,9 +43,6 @@ class _ContactPageState extends State<ContactPage>
   final _scrollController = ScrollController();
   // 头部区块（标题 + 功能入口）key，用于测量分组列表的起始偏移
   final _headerKey = GlobalKey();
-  // 索引栏 key，用于计算触摸位置
-  final _indexBarKey = GlobalKey();
-  String? _lastTouchLetter;
   // 上次分组的联系人 id 列表指纹，避免每次 build 都重算拼音
   String _groupSignature = '';
   // 分组表头与联系人行固定高度，索引栏按偏移跳转，不依赖懒加载列表里的 GlobalKey
@@ -133,6 +131,12 @@ class _ContactPageState extends State<ContactPage>
     return Semantics(
       button: true,
       label: data.rightName,
+      excludeSemantics: true,
+      onTap: () => Navigator.pushNamed(
+        context,
+        data.path,
+        arguments: {'contactId': data.userId},
+      ),
       child: Builder(builder: (context) {
         final palette = AppPalette.of(context);
         return SizedBox(
@@ -147,7 +151,8 @@ class _ContactPageState extends State<ContactPage>
               );
             },
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16.w),
+              // 右侧给 A–Z 索引留出空间，分隔线不穿过字母
+              padding: EdgeInsets.only(left: 16.w, right: 48.w),
               child: Row(
                 spacing: 12.w,
                 children: [
@@ -170,9 +175,8 @@ class _ContactPageState extends State<ContactPage>
                         data.rightName,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
-                          fontSize: 15.sp,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -226,70 +230,26 @@ class _ContactPageState extends State<ContactPage>
     }
   }
 
-  void _handleIndexBarDrag(double localDy) {
-    final box =
-        _indexBarKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || box.size.height <= 0) return;
-    const letterCount = 27;
-    final itemHeight = box.size.height / letterCount;
-    var index = (localDy / itemHeight).floor();
-    if (index < 0) index = 0;
-    if (index >= letterCount) index = letterCount - 1;
-    final letter =
-        index < 26 ? String.fromCharCode('A'.codeUnitAt(0) + index) : '#';
-    if (_lastTouchLetter != letter) {
-      _lastTouchLetter = letter;
-      // 只做去重与跳转，不 setState，避免拖动时整表重建
-      _scrollToKey(letter, animate: false);
-    }
-  }
-
-  // A-Z 索引栏
-  Widget _buildIndexBar() {
-    final letters = [
-      for (var i = 0; i < 26; i++) String.fromCharCode('A'.codeUnitAt(0) + i),
-      '#',
-    ];
-    return GestureDetector(
-      key: _indexBarKey,
-      behavior: HitTestBehavior.opaque,
-      onVerticalDragStart: (d) => _handleIndexBarDrag(d.localPosition.dy),
-      onVerticalDragUpdate: (d) => _handleIndexBarDrag(d.localPosition.dy),
-      onVerticalDragEnd: (_) => _lastTouchLetter = null,
-      child: Container(
-        padding: EdgeInsets.only(right: 6.w),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          mainAxisAlignment: .center,
-          children: letters.map((letter) {
-            final exists = _group.containsKey(letter);
-            return GestureDetector(
-              onTap: exists ? () => _scrollToKey(letter) : null,
-              child: Container(
-                padding: EdgeInsets.symmetric(vertical: 1.w),
-                child: Text(
-                  letter,
-                  style: TextStyle(
-                    fontSize: 11.sp,
-                    color: exists
-                        ? AppPalette.of(context).textPrimary
-                        : AppPalette.of(context).textHint,
-                  ),
-                ),
-              ),
-            );
-          }).toList(),
-        ),
-      ),
-    );
-  }
-
   // 空列表/加载中状态
   Widget _buildEmptyContactState() {
     if (_userContactController.userLoading.value) {
       return Padding(
         padding: EdgeInsets.symmetric(vertical: 40.h),
         child: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_userContactController.userLoadFailed.value) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: 30.h),
+        child: ChatBlank(
+          msg: '网络不可用，无法加载联系人\n请检查网络后重试',
+          actionText: '重试',
+          onAction: () {
+            _userContactController
+                .getUserContactList()
+                .catchError((_) {});
+          },
+        ),
       );
     }
     return Padding(
@@ -341,8 +301,7 @@ class _ContactPageState extends State<ContactPage>
       ),
       child: Text(
         key,
-        style: TextStyle(
-          fontSize: 12.sp,
+        style: Theme.of(context).textTheme.labelMedium!.copyWith(
           color: palette.textHint,
           fontWeight: FontWeight.w600,
         ),
@@ -372,24 +331,48 @@ class _ContactPageState extends State<ContactPage>
                         title: '通讯录',
                         large: true,
                         showBorder: false,
+                        showRightIcon: true,
+                        onAddTap: () =>
+                            Navigator.pushNamed(context, RoutePath.addFriend),
                       ),
                       _buildFunctionList(),
                       Padding(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 15.w,
-                          vertical: 10.h,
-                        ),
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            '联系人',
-                            style: TextStyle(
-                              color: palette.textHint,
-                              fontSize: 12.sp,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 0.4.sp,
+                        padding: EdgeInsets.only(left: 15.w, right: 4.w),
+                        child: Row(
+                          children: [
+                            Text(
+                              '联系人',
+                              style: Theme.of(context).textTheme.labelMedium!.copyWith(
+                                color: palette.textHint,
+                                letterSpacing: 0.4.sp,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
-                          ),
+                            SizedBox(width: 2.w),
+                            Semantics(
+                              button: true,
+                              label: '按字母快速定位',
+                              child: InkResponse(
+                                onTap: () => showContactAlphabetSheet(
+                                  context,
+                                  letters: _groupKeys,
+                                  onSelect: (letter) => _scrollToKey(letter),
+                                ),
+                                radius: 22.w,
+                                child: SizedBox(
+                                  width: 48.w,
+                                  height: 48.h,
+                                  child: Center(
+                                    child: Icon(
+                                      Icons.sort_by_alpha,
+                                      size: 20.w,
+                                      color: palette.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -419,9 +402,9 @@ class _ContactPageState extends State<ContactPage>
                 top: 120.h,
                 bottom: 20.h,
                 child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _buildIndexBar(),
+                  child: ContactIndexRail(
+                    letters: _groupKeys,
+                    onSelect: (letter) => _scrollToKey(letter),
                   ),
                 ),
               ),

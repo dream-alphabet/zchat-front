@@ -8,6 +8,7 @@ import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/user.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/widgets/unsaved_changes_guard.dart';
 import 'package:zchat/widgets/wechat_switch.dart';
 import 'package:zchat/theme/app_theme.dart';
 
@@ -32,6 +33,14 @@ class _AddContactPageState extends State<AddContactPage> {
   int _contactType = UserContactTypeEnum.user;
   // 是否仅聊天(仅好友申请有效)
   bool _onlyChat = false;
+  String _initialApplyInfo = '';
+  static const String _initialRemark = '';
+  static const bool _initialOnlyChat = false;
+
+  bool get _hasUnsavedChanges =>
+      _applyInfoController.text != _initialApplyInfo ||
+      _applyRemarkController.text != _initialRemark ||
+      _onlyChat != _initialOnlyChat;
 
   // 是否好友申请(群聊申请没有备注和权限一说)
   bool get _isUserApply => _contactType == UserContactTypeEnum.user;
@@ -53,6 +62,7 @@ class _AddContactPageState extends State<AddContactPage> {
     });
     // 设置默认文本
     _applyInfoController.text = '我是${_userController.userInfo.value?.nickname ?? ''}';
+    _initialApplyInfo = _applyInfoController.text;
   }
 
   bool _isSubmitting = false;
@@ -108,12 +118,16 @@ class _AddContactPageState extends State<AddContactPage> {
         children: [
           Text(
             '打招呼内容',
-            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
+              color: palette.textSecondary,
+            ),
           ),
           TextField(
             controller: _applyInfoController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: palette.textPrimary,
+            ),
             maxLength: 50,
             maxLines: 3,
             // 去掉计数文本
@@ -128,9 +142,8 @@ class _AddContactPageState extends State<AddContactPage> {
               filled: true,
               fillColor: palette.inputBg,
               hintText: '打个招呼吧…',
-              hintStyle: TextStyle(
+              hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: palette.textHint,
-                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: 14.w,
@@ -159,12 +172,16 @@ class _AddContactPageState extends State<AddContactPage> {
         children: [
           Text(
             '备注',
-            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
+              color: palette.textSecondary,
+            ),
           ),
           TextField(
             controller: _applyRemarkController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: palette.textPrimary,
+            ),
             maxLength: 20,
             buildCounter:
                 (
@@ -177,9 +194,8 @@ class _AddContactPageState extends State<AddContactPage> {
               filled: true,
               fillColor: palette.inputBg,
               hintText: '给朋友设置备注',
-              hintStyle: TextStyle(
+              hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: palette.textHint,
-                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: 14.w,
@@ -212,27 +228,33 @@ class _AddContactPageState extends State<AddContactPage> {
       child: Column(
         children: [
           SizedBox(
-            height: 44.h,
-            child: Row(
-              mainAxisAlignment: .spaceBetween,
-              children: [
-                Text(
-                  '仅聊天',
-                  style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
-                ),
-                WeChatSwitch(
-                  value: _onlyChat,
-                  onChanged: (value) {
-                    setState(() => _onlyChat = value);
-                  },
-                ),
-              ],
+            height: 48.h,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => _onlyChat = !_onlyChat),
+              child: Row(
+                mainAxisAlignment: .spaceBetween,
+                children: [
+                  Text(
+                    '仅聊天',
+                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                      color: palette.textPrimary,
+                    ),
+                  ),
+                  WeChatSwitch(
+                    value: _onlyChat,
+                    label: '仅聊天',
+                    onChanged: (value) {
+                      setState(() => _onlyChat = value);
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
           Text(
             '仅聊天时，对方只能查看你的聊天记录，不能查看你的朋友圈等',
-            style: TextStyle(
-              fontSize: 12.sp,
+            style: Theme.of(context).textTheme.labelMedium!.copyWith(
               color: palette.textSecondary,
             ),
           ),
@@ -246,7 +268,7 @@ class _AddContactPageState extends State<AddContactPage> {
     return PrimaryButton(
       text: '发送',
       width: 160.w,
-      height: 44,
+      height: 48,
       onPressed: _send,
     );
   }
@@ -254,7 +276,9 @@ class _AddContactPageState extends State<AddContactPage> {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Scaffold(
+    return UnsavedChangesPopScope(
+      isDirty: () => _hasUnsavedChanges,
+      child: Scaffold(
       backgroundColor: palette.sectionBg,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: palette.overlay,
@@ -266,6 +290,10 @@ class _AddContactPageState extends State<AddContactPage> {
                 PageHeader(
                   title: '申请添加朋友',
                   showLeftBackIcon: true,
+                  onBack: () => confirmDiscardAndPop(
+                    context,
+                    isDirty: () => _hasUnsavedChanges,
+                  ),
                   showRightIcon: false,
                   showBorder: true,
                 ),
@@ -281,6 +309,7 @@ class _AddContactPageState extends State<AddContactPage> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

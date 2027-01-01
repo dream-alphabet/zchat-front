@@ -76,7 +76,7 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
       child: RepaintBoundary(
         key: _qrcodeKey,
         child: Container(
-          color: Colors.white,
+          color: AppColors.qrBackground,
           padding: EdgeInsets.all(12.w),
           child: Qrcode(data: jsonEncode(data.toJson())),
         ),
@@ -93,6 +93,10 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
         Semantics(
           button: true,
           label: '扫一扫',
+          excludeSemantics: true,
+          onTap: () {
+            Navigator.pushNamed(context, RoutePath.scan);
+          },
           child: TextButton.icon(
             onPressed: () {
               Navigator.pushNamed(context, RoutePath.scan);
@@ -100,23 +104,23 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
             icon: Icon(MyIcon.scan, size: 18.w),
             label: const Text('扫一扫'),
             style: TextButton.styleFrom(
-              minimumSize: Size(44.w, 44.h),
-              foregroundColor: AppColors.primary,
-              textStyle: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w500),
+              minimumSize: Size(48.w, 48.h),
+              foregroundColor: AppPalette.of(context).link,
             ),
           ),
         ),
         Semantics(
           button: true,
           label: '保存到相册',
+          excludeSemantics: true,
+          onTap: _saveToGallery,
           child: TextButton.icon(
             onPressed: _saveToGallery,
             icon: Icon(Icons.download_rounded, size: 18.w),
             label: const Text('保存到相册'),
             style: TextButton.styleFrom(
-              minimumSize: Size(44.w, 44.h),
-              foregroundColor: AppColors.primary,
-              textStyle: TextStyle(fontSize: 14.sp, fontWeight: FontWeight.w500),
+              minimumSize: Size(48.w, 48.h),
+              foregroundColor: AppPalette.of(context).link,
             ),
           ),
         ),
@@ -149,8 +153,7 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
                 ),
                 Text(
                   '添加我为朋友',
-                  style: TextStyle(
-                    fontSize: 15.sp,
+                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: AppPalette.of(context).textPrimary,
                   ),
                 ),
@@ -161,8 +164,7 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
                 ),
                 Text(
                   _userController.userInfo.value?.nickname ?? '',
-                  style: TextStyle(
-                    fontSize: 15.sp,
+                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: AppPalette.of(context).textPrimary,
                   ),
                 ),
@@ -171,9 +173,8 @@ class _MyQrcodePageState extends State<MyQrcodePage> {
             _buildQrCode(),
             Text(
               '扫二维码，添加我为朋友',
-              style: TextStyle(
+              style: Theme.of(context).textTheme.bodySmall!.copyWith(
                 color: AppPalette.of(context).textSecondary,
-                fontSize: 13.sp,
               ),
             ),
             SizedBox(height: 32.h),

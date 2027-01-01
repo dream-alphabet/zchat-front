@@ -46,6 +46,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
   final _commentController = TextEditingController();
   // 上下文菜单悬浮覆盖层
   OverlayEntry? _contextMenuOverlay;
+  // 媒体缩略图失败后的重试计数（key 为 media.sortOrder）
+  final Map<int, int> _mediaRetryTicks = {};
 
   MomentsPostItem get post => widget.post;
 
@@ -133,17 +135,15 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                       autofocus: true,
                       maxLines: 3,
                       minLines: 1,
-                      style: TextStyle(
-                        fontSize: 15.sp,
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                         color: palette.textPrimary,
                       ),
                       decoration: InputDecoration(
                         filled: true,
                         fillColor: palette.inputBg,
                         hintText: hintText,
-                        hintStyle: TextStyle(
+                        hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textHint,
-                          fontSize: 15.sp,
                         ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(AppRadius.lg.r),
@@ -296,7 +296,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
       context,
       PageRouteBuilder(
         pageBuilder: (context, animation, secondaryAnimation) => Scaffold(
-          backgroundColor: Colors.black,
+          backgroundColor: AppColors.mediaBlack,
           body: GestureDetector(
             onTap: () => Navigator.pop(context),
             child: PhotoViewGallery.builder(
@@ -308,6 +308,14 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                   imageProvider: NetworkImage(
                     media.fileUrl,
                     headers: tokenManager.authHeaders,
+                  ),
+                  errorBuilder: (context, error, stackTrace) => Center(
+                    child: Text(
+                      '图片加载失败，点击返回',
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: AppColors.onMedia,
+                      ),
+                    ),
                   ),
                   minScale: PhotoViewComputedScale.contained,
                   maxScale: PhotoViewComputedScale.covered * 2,
@@ -355,45 +363,83 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
         children: List.generate(mediaList.length, (index) {
           final media = mediaList[index];
           final isVideo = media.mediaType == 2;
+          final retry = _mediaRetryTicks[media.sortOrder] ?? 0;
           final thumbnail = ClipRRect(
             borderRadius: BorderRadius.circular(4.r),
             child: Image.network(
               isVideo ? media.coverUrl : media.fileUrl,
+              key: ValueKey('moment_${post.postId}_${media.sortOrder}_$retry'),
               headers: tokenManager.authHeaders,
               width: imgSize,
               height: imgSize,
               fit: BoxFit.cover,
               cacheWidth: cacheSize,
               cacheHeight: cacheSize,
-              errorBuilder: (_, _, _) => Container(
-                width: imgSize,
-                height: imgSize,
-                color: isVideo
-                    ? Colors.black
-                    : AppPalette.of(context).inputBg,
+              errorBuilder: (ctx, _, _) => Semantics(
+                button: true,
+                label: '加载失败，点击重试',
+                excludeSemantics: true,
+                onTap: () => setState(() {
+                  _mediaRetryTicks[media.sortOrder] = retry + 1;
+                }),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() {
+                    _mediaRetryTicks[media.sortOrder] = retry + 1;
+                  }),
+                  child: Container(
+                    width: imgSize,
+                    height: imgSize,
+                    color: AppPalette.of(ctx).inputBg,
+                    alignment: Alignment.center,
+                    padding: EdgeInsets.all(4.w),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 2.h,
+                      children: [
+                        Icon(
+                          Icons.broken_image_outlined,
+                          size: imgSize * 0.3,
+                          color: AppPalette.of(ctx).textHint,
+                        ),
+                        Text(
+                          '加载失败，点击重试',
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.labelSmall!.copyWith(
+                            color: AppPalette.of(ctx).textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           );
-          return GestureDetector(
-            onTap: isVideo
-                ? () => _previewVideo(media)
-                : () => _previewImages(imageList, imageList.indexOf(media)),
-            child: isVideo
-                ? Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      thumbnail,
-                      Icon(
-                        Icons.play_circle_outline_rounded,
-                        color: Colors.white,
-                        size: imgSize * 0.4,
-                      ),
-                    ],
-                  )
-                : Hero(
-                    tag: _heroTag(post.postId, media.sortOrder),
-                    child: thumbnail,
-                  ),
+          return Semantics(
+            image: true,
+            label: isVideo ? '视频' : '图片',
+            child: GestureDetector(
+              onTap: isVideo
+                  ? () => _previewVideo(media)
+                  : () => _previewImages(imageList, imageList.indexOf(media)),
+              child: isVideo
+                  ? Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        thumbnail,
+                        Icon(
+                          Icons.play_circle_outline_rounded,
+                          color: AppColors.onMedia,
+                          size: imgSize * 0.4,
+                        ),
+                      ],
+                    )
+                  : Hero(
+                      tag: _heroTag(post.postId, media.sortOrder),
+                      child: thumbnail,
+                    ),
+            ),
           );
         }),
       ),
@@ -431,30 +477,41 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             final name = contact?.contactName ?? like.nickname;
             return Text(
               name,
-              style: TextStyle(
-                fontSize: 14.sp,
-                color: AppColors.primary,
+              style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                color: palette.link,
               ),
             );
           }),
           if (hasMore)
-            GestureDetector(
+            Semantics(
+              button: true,
+              label: _likesExpanded ? '收起点赞名单' : '展开全部点赞',
+              excludeSemantics: true,
               onTap: () => setState(() {
                 _likesExpanded = !_likesExpanded;
               }),
-              child: Text(
-                _likesExpanded ? '收起' : '...等$totalCount人',
-                style: TextStyle(
-                  fontSize: 13.sp,
-                  color: palette.textHint,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() {
+                  _likesExpanded = !_likesExpanded;
+                }),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: 48.h),
+                  child: Center(
+                    child: Text(
+                      _likesExpanded ? '收起' : '...等$totalCount人',
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: palette.textHint,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
           if (_likesExpanded && totalCount > likeList.length)
             Text(
               '仅显示最新${likeList.length}人',
-              style: TextStyle(
-                fontSize: 13.sp,
+              style: Theme.of(context).textTheme.bodySmall!.copyWith(
                 color: palette.textHint,
               ),
             ),
@@ -509,9 +566,8 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                     children: [
                       TextSpan(
                         text: commenterName,
-                        style: TextStyle(
-                          fontSize: 13.sp,
-                          color: AppColors.primary,
+                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                          color: palette.link,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -519,8 +575,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                           comment.replyToUserId != null) ...[
                         TextSpan(
                           text: ' 回复 ',
-                          style: TextStyle(
-                            fontSize: 13.sp,
+                          style: Theme.of(context).textTheme.bodySmall!.copyWith(
                             color: palette.textSecondary,
                           ),
                         ),
@@ -530,16 +585,17 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                                   .getUserContact(comment.replyToUserId!)
                                   ?.contactName ??
                               comment.replyToNickname!,
-                          style: TextStyle(
-                            fontSize: 13.sp,
-                            color: AppColors.primary,
+                          style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                            color: palette.link,
                             fontWeight: FontWeight.w500,
                           ),
                         ),
                       ],
                       TextSpan(
                         text: ': ${comment.content}',
-                        style: TextStyle(fontSize: 13.sp, color: palette.textPrimary),
+                        style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                          color: palette.textPrimary,
+                        ),
                       ),
                     ],
                   ),
@@ -548,31 +604,52 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
             );
           }),
           if (hasMore)
-            GestureDetector(
+            Semantics(
+              button: true,
+              label: _commentsExpanded ? '收起评论' : '展开全部$totalComments条评论',
+              excludeSemantics: true,
               onTap: () => setState(() {
                 _commentsExpanded = !_commentsExpanded;
               }),
-              child: Padding(
-                padding: EdgeInsets.only(top: 4.w),
-                child: Text(
-                  _commentsExpanded ? '收起' : '展开全部$totalComments条评论',
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: palette.textHint,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() {
+                  _commentsExpanded = !_commentsExpanded;
+                }),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: 48.h),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _commentsExpanded ? '收起' : '展开全部$totalComments条评论',
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: palette.textHint,
+                      ),
+                    ),
                   ),
                 ),
               ),
             ),
           if (_commentsExpanded && commentList.length < totalComments)
-            GestureDetector(
-              onTap: _loadMoreComments,
-              child: Padding(
-                padding: EdgeInsets.only(top: 4.w),
-                child: Text(
-                  _isLoadingComments ? '加载中...' : '查看更多评论',
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: AppColors.primary,
+            Semantics(
+              button: true,
+              label: '查看更多评论',
+              enabled: !_isLoadingComments,
+              excludeSemantics: true,
+              onTap: _isLoadingComments ? null : _loadMoreComments,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _isLoadingComments ? null : _loadMoreComments,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: 48.h),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      _isLoadingComments ? '加载中...' : '查看更多评论',
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: palette.link,
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -681,9 +758,22 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // 头像（点击跳转联系人信息）
-          GestureDetector(
+          Semantics(
+            button: true,
+            label: '查看$contactName的资料',
+            excludeSemantics: true,
             onTap: _goToContactInfo,
-            child: ContactAvatar(contactId: post.userId, size: 40),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _goToContactInfo,
+              child: SizedBox(
+                width: 48.w,
+                height: 48.w,
+                child: Center(
+                  child: ContactAvatar(contactId: post.userId, size: 40),
+                ),
+              ),
+            ),
           ),
           SizedBox(width: 12.w),
           Expanded(
@@ -692,14 +782,25 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
               spacing: 6.w,
               children: [
                 // 昵称（点击跳转联系人信息）
-                GestureDetector(
+                Semantics(
+                  button: true,
+                  label: '查看$contactName的资料',
+                  excludeSemantics: true,
                   onTap: _goToContactInfo,
-                  child: Text(
-                    contactName,
-                    style: TextStyle(
-                      fontSize: 15.sp,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _goToContactInfo,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minHeight: 48.h),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          contactName,
+                          style: Theme.of(context).textTheme.titleSmall!.copyWith(
+                            color: palette.link,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -717,8 +818,7 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                         _showContextMenu();
                       }
                     },
-                    style: TextStyle(
-                      fontSize: 15.sp,
+                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                       height: 1.45,
                       color: palette.textPrimary,
                     ),
@@ -729,34 +829,48 @@ class _MomentsPostCardState extends State<MomentsPostCard> {
                   children: [
                     Text(
                       _formatTime(post.createTime),
-                      style: TextStyle(
-                        fontSize: 12.sp,
+                      style: Theme.of(context).textTheme.labelMedium!.copyWith(
                         color: palette.textHint,
                       ),
                     ),
                     const Spacer(),
-                    Semantics(
-                      button: true,
-                      label: '动态操作',
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(6.r),
-                        onTapDown: (details) =>
-                            _showActionMenu(details.globalPosition),
-                        child: Container(
-                          width: 44.w,
-                          height: 36.h,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: palette.inputBg,
-                            borderRadius: BorderRadius.circular(AppRadius.md.r),
+                    Builder(
+                      builder: (btnContext) {
+                        void openMenu() {
+                          final box =
+                              btnContext.findRenderObject() as RenderBox?;
+                          if (box == null) return;
+                          final offset = box.localToGlobal(Offset.zero);
+                          _showActionMenu(
+                            Offset(offset.dx, offset.dy + box.size.height),
+                          );
+                        }
+
+                        return Semantics(
+                          button: true,
+                          label: '点赞或评论',
+                          excludeSemantics: true,
+                          onTap: openMenu,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(8.r),
+                            onTap: openMenu,
+                            child: SizedBox(
+                              height: 48.h,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 8.w),
+                                child: Center(
+                                  child: Text(
+                                    '赞 · 评论',
+                                    style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                                      color: palette.link,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                          child: Icon(
-                            Icons.more_horiz,
-                            size: 20.sp,
-                            color: palette.textSecondary,
-                          ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ],
                 ),

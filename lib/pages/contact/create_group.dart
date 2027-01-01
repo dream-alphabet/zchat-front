@@ -109,8 +109,8 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
         uiSettings: [
           AndroidUiSettings(
             toolbarTitle: '裁剪图片',
-            toolbarColor: Colors.black,
-            toolbarWidgetColor: Colors.white,
+            toolbarColor: AppColors.mediaBlack,
+            toolbarWidgetColor: AppColors.onMedia,
             initAspectRatio: CropAspectRatioPreset.original,
             lockAspectRatio: true,
           ),
@@ -144,8 +144,7 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
         children: [
           Text(
             '群封面',
-            style: TextStyle(
-              fontSize: 13.sp,
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
               color: palette.textSecondary,
             ),
           ),
@@ -199,12 +198,16 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
         children: [
           Text(
             '群名称',
-            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
+              color: palette.textSecondary,
+            ),
           ),
           TextField(
             controller: _groupNameController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: palette.textPrimary,
+            ),
             maxLength: 50,
             maxLines: 1,
             // 去掉计数文本
@@ -219,9 +222,8 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
               filled: true,
               fillColor: palette.inputBg,
               hintText: '请输入群名称',
-              hintStyle: TextStyle(
+              hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: palette.textHint,
-                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: 14.w,
@@ -250,12 +252,16 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
         children: [
           Text(
             '群公告',
-            style: TextStyle(fontSize: 13.sp, color: palette.textSecondary),
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
+              color: palette.textSecondary,
+            ),
           ),
           TextField(
             controller: _groupNoticeController,
             textInputAction: TextInputAction.done,
-            style: TextStyle(color: palette.textPrimary, fontSize: 15.sp),
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: palette.textPrimary,
+            ),
             maxLength: 500,
             maxLines: 3,
             // 去掉计数文本
@@ -270,9 +276,8 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
               filled: true,
               fillColor: palette.inputBg,
               hintText: '请输入群公告',
-              hintStyle: TextStyle(
+              hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: palette.textHint,
-                fontSize: 15.sp,
               ),
               contentPadding: EdgeInsets.symmetric(
                 horizontal: 14.w,
@@ -295,7 +300,7 @@ class _CreateGroupPageState extends State<CreateGroupPage> {
     return PrimaryButton(
       text: '创建',
       width: 160.w,
-      height: 44,
+      height: 48,
       onPressed: _create,
     );
   }

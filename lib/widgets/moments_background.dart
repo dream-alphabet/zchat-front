@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:zchat/common/constants.dart';
 import 'package:zchat/stores/token.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 朋友圈背景版本号全局缓存：页面关闭或离线期间更新后，重新进入仍能刷新缓存
 class MomentsBackgroundVersion {
@@ -74,13 +75,13 @@ class _MomentsBackgroundState extends State<MomentsBackground> {
         // 默认深色渐变背景（图片加载失败或未上传时可见）
         Container(
           decoration: BoxDecoration(
-            color: Color.fromRGBO(87, 87, 87, 1),
+            color: AppColors.mediaPlaceholder,
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Color.fromRGBO(87, 87, 87, 1),
-                Colors.black.withValues(alpha: 0.8),
+                AppColors.mediaPlaceholder,
+                AppColors.mediaScrimStrong,
               ],
               stops: [0.9, 1.0],
             ),
@@ -88,11 +89,31 @@ class _MomentsBackgroundState extends State<MomentsBackground> {
           child: widget.hintText == null
               ? null
               : Center(
-                  child: Text(
-                    widget.hintText!,
-                    style: TextStyle(
-                      fontSize: 14.sp,
-                      color: Color.fromRGBO(134, 134, 134, 1),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: 12.w,
+                      vertical: 6.h,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.mediaScrimSoft,
+                      borderRadius: BorderRadius.circular(16.r),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      spacing: 4.w,
+                      children: [
+                        Icon(
+                          Icons.edit_outlined,
+                          size: 14.sp,
+                          color: AppColors.onMedia,
+                        ),
+                        Text(
+                          widget.hintText!,
+                          style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                            color: AppColors.onMedia,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

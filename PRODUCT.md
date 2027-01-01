@@ -24,6 +24,7 @@ zchat 是一个自建服务端的即时通讯客户端：单聊与群聊（文�
 - 需要后端在线并配置 TURN 服务器才能进行跨网络音视频通话。
 - 开发者为同一人维护前后端两个仓库，需求与设计记录在仓库根目录 `docs/superpowers/specs/` 与 `docs/superpowers/plans/`。
 - UI 参考图在根目录 `参考页面/`（微信真机截图：朋友圈、通讯录、聊天、添加好友），设计稿基准 360×640。
+- 目标设备以 Android 手机为主（竖屏为主，兼容横屏与宽屏窗口）；平板与折叠屏尚未列为明确目标，宽屏按 720dp 居中单栏兼容，list-detail 留作后续评估。
 
 ## Capabilities and Constraints
 
@@ -31,7 +32,7 @@ zchat 是一个自建服务端的即时通讯客户端：单聊与群聊（文�
 - 技术约束：Flutter + GetX + dio + web_socket_channel + flutter_screenutil；Android minSdk 24，iOS 部署目标 13.0；Android release 目前使用 debug 签名。
 - 协议耦合：前端 `lib/model/enums/` 与后端 `entity/enums/` 必须同步；`test/smoke_test.dart` 有枚举一致性断言。
 - iOS 未在真机验证；仅 Android 真机验证过。
-- 待决：是否提供深色模式、是否补齐 iOS 真机验证、是否发布到应用商店。
+- 待决：是否补齐 iOS 真机验证、是否发布到应用商店。
 
 ## Brand Commitments
 
@@ -56,5 +57,5 @@ zchat 是一个自建服务端的即时通讯客户端：单聊与群聊（文�
 ## Accessibility & Inclusion
 
 - Android 系统字号缩放应被尊重（字号使用 `.sp` 并避免固定宽度截断）。
-- 交互热区不低于 44×44dp，并提供屏幕阅读器可读的名称（`Semantics`/`tooltip`）。
+- 交互热区不低于 48×48dp，并提供屏幕阅读器可读的名称（`Semantics`/`tooltip`）。
 - 正文对比度不低于 WCAG AA（4.5:1）。

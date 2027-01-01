@@ -137,6 +137,8 @@ class RoutePath {
   static const gender = 'gender';
   // 个性签名
   static const personDesc = 'personDesc';
+  // 帮助与反馈
+  static const helpFeedback = 'helpFeedback';
   // 聊天信息
   static const chatInfo = 'chatInfo';
   // 好友设置

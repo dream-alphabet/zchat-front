@@ -8,7 +8,9 @@ import 'package:zchat/model/contact.dart';
 import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/widgets/header_save_button.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/widgets/unsaved_changes_guard.dart';
 import 'package:zchat/theme/app_theme.dart';
 
 // 我在群里的昵称
@@ -47,7 +49,8 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
             UserContactTypeEnum.group,
           );
           if (contact != null) {
-            _groupNickname = contact.groupNickname ?? '';
+            _savedGroupNickname = contact.groupNickname ?? '';
+            _groupNickname = _savedGroupNickname;
             _groupNicknameController.text = _groupNickname;
           }
         });
@@ -57,11 +60,14 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
 
   // 修改群昵称
   bool _isSaving = false;
+  String _savedGroupNickname = '';
+  bool get _hasUnsavedChanges =>
+      _groupNickname.trim() != _savedGroupNickname;
 
   void _updateGroupNickname() async {
-    if (_isSaving) return;
+    if (_isSaving || !_hasUnsavedChanges) return;
     final nickname = _groupNickname.trim();
-    _isSaving = true;
+    setState(() => _isSaving = true);
     try {
       await updateContactSettingApi(
         UpdateContactSettingReq(
@@ -70,32 +76,32 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
         ),
       );
       if (!mounted) return;
+      _savedGroupNickname = nickname;
       // 更新本地store的群昵称（空字符串表示清空）
       _userContactController.updateContact(
         _groupId,
         groupNickname: nickname,
       );
-      ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
-        if (mounted) Navigator.pop(context);
-      });
+      Navigator.pop(context);
+      ToastUtils.showGlobalToast(msg: '更新成功');
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      _isSaving = false;
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  // 构建提示
+  // 构建提示（标题已移到 PageHeader）
   Widget _buildNotice() {
-    return Column(
-      spacing: 10.w,
-      children: [
-        Text('我在群里的昵称', style: TextStyle(fontSize: 20.sp)),
-        Padding(
-          padding: EdgeInsetsGeometry.symmetric(horizontal: 20.w),
-          child: Text('昵称修改后，只会在群内显示，群内成员都可以看见。', textAlign: .center),
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 20.w),
+      child: Text(
+        '昵称修改后，只会在群内显示，群内成员都可以看见。',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall!.copyWith(
+          color: AppPalette.of(context).textSecondary,
         ),
-      ],
+      ),
     );
   }
 
@@ -111,9 +117,7 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
           Expanded(
             child: TextField(
               controller: _groupNicknameController,
-              onChanged: (value) {
-                _groupNickname = value;
-              },
+              onChanged: (value) => setState(() => _groupNickname = value),
               textInputAction: .done,
               maxLength: 20,
               maxLines: 1,
@@ -127,7 +131,9 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
                   }) => const SizedBox.shrink(),
               decoration: InputDecoration(
                 hintText: '请输入昵称',
-                hintStyle: TextStyle(color: AppPalette.of(context).textHint, fontSize: 15.sp),
+                hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: AppPalette.of(context).textHint,
+                ),
                 border: InputBorder.none,
               ),
             ),
@@ -137,43 +143,44 @@ class _GroupNicknamePageState extends State<GroupNicknamePage> {
     );
   }
 
-  // 完成按钮
-  Widget _buildFinishBtn() {
-    return PrimaryButton(
-      text: '完成',
-      width: 120.w,
-      height: 44,
-      onPressed: _updateGroupNickname,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Scaffold(
-      backgroundColor: palette.surface,
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: palette.overlay,
-        child: SafeArea(
-          child: Column(
-            children: [
-            PageHeader(
-              title: '',
-              showLeftBackIcon: true,
-              showBorder: false,
-              showRightIcon: false,
+    return UnsavedChangesPopScope(
+      isDirty: () => _hasUnsavedChanges,
+      child: Scaffold(
+        backgroundColor: palette.surface,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: palette.overlay,
+          child: SafeArea(
+            child: Column(
+              children: [
+                PageHeader(
+                  title: '我在群里的昵称',
+                  showLeftBackIcon: true,
+                  onBack: () => confirmDiscardAndPop(
+                    context,
+                    isDirty: () => _hasUnsavedChanges,
+                  ),
+                  showRightIcon: true,
+                  showBorder: true,
+                  rightIconList: [
+                    HeaderSaveButton(
+                      busy: _isSaving,
+                      enabled: _hasUnsavedChanges,
+                      onPressed: _updateGroupNickname,
+                    ),
+                  ],
+                ),
+                SizedBox(height: 16.h),
+                _buildNotice(),
+                SizedBox(height: 12.h),
+                _buildInput(),
+                Expanded(child: SizedBox()),
+              ],
             ),
-            SizedBox(height: 40.w),
-            _buildNotice(),
-            SizedBox(height: 10.w),
-            _buildInput(),
-            Expanded(child: SizedBox()),
-            SizedBox(height: 20.w),
-            _buildFinishBtn(),
-            SizedBox(height: 20.h),
-          ],
+          ),
         ),
-      ),
       ),
     );
   }

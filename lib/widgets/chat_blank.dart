@@ -29,8 +29,7 @@ class ChatBlank extends StatelessWidget {
         Text(
           msg,
           textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 15.sp,
+          style: Theme.of(context).textTheme.bodyMedium!.copyWith(
             height: 1.5,
             color: AppPalette.of(context).textSecondary,
           ),
@@ -39,7 +38,7 @@ class ChatBlank extends StatelessWidget {
           PrimaryButton(
             text: actionText!,
             width: 140.w,
-            height: 44,
+            height: 48,
             onPressed: onAction,
           ),
       ],

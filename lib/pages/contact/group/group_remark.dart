@@ -9,7 +9,9 @@ import 'package:zchat/model/enums/contact.dart';
 import 'package:zchat/stores/contact.dart';
 import 'package:zchat/stores/session.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
+import 'package:zchat/widgets/header_save_button.dart';
 import 'package:zchat/widgets/page_header.dart';
+import 'package:zchat/widgets/unsaved_changes_guard.dart';
 import 'package:zchat/theme/app_theme.dart';
 
 // 群备注
@@ -51,7 +53,8 @@ class _GroupRemarkPageState extends State<GroupRemarkPage> {
             UserContactTypeEnum.group,
           );
           if (contact != null) {
-            _remark = contact.remark ?? '';
+            _savedRemark = contact.remark ?? '';
+            _remark = _savedRemark;
             _remarkController.text = _remark;
           }
         });
@@ -61,36 +64,41 @@ class _GroupRemarkPageState extends State<GroupRemarkPage> {
 
   // 更新备注
   bool _isSaving = false;
+  String _savedRemark = '';
+  bool get _hasUnsavedChanges => _remarkController.text != _savedRemark;
 
   void _updateRemark() async {
-    if (_isSaving) return;
-    _isSaving = true;
+    if (_isSaving || !_hasUnsavedChanges) return;
+    setState(() => _isSaving = true);
     try {
       await updateContactSettingApi(
         UpdateContactSettingReq(contactId: _groupId, remark: _remark),
       );
       if (!mounted) return;
+      _savedRemark = _remark;
       // 修改本地store remark
       _userContactController.updateContact(_groupId, remark: _remark);
       _sessionStore.updateRemark(_remark, contactId: _groupId);
-      ToastUtils.showGlobalToastAsync(msg: '更新成功').whenComplete(() {
-        if (mounted) Navigator.pop(context);
-      });
+      Navigator.pop(context);
+      ToastUtils.showGlobalToast(msg: '更新成功');
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      _isSaving = false;
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
-  // 构建提示
+  // 构建提示（标题已移到 PageHeader）
   Widget _buildNotice() {
-    return Column(
-      spacing: 10.w,
-      children: [
-        Text('备注', style: TextStyle(fontSize: 20.sp)),
-        Text('群聊的备注仅自己可见'),
-      ],
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: 20.w),
+      child: Text(
+        '群聊的备注仅自己可见',
+        textAlign: TextAlign.center,
+        style: Theme.of(context).textTheme.bodySmall!.copyWith(
+          color: AppPalette.of(context).textSecondary,
+        ),
+      ),
     );
   }
 
@@ -106,9 +114,7 @@ class _GroupRemarkPageState extends State<GroupRemarkPage> {
           Expanded(
             child: TextField(
               controller: _remarkController,
-              onChanged: (value) {
-                _remark = value;
-              },
+              onChanged: (value) => setState(() => _remark = value),
               textInputAction: .done,
               maxLength: 20,
               maxLines: 1,
@@ -122,7 +128,9 @@ class _GroupRemarkPageState extends State<GroupRemarkPage> {
                   }) => const SizedBox.shrink(),
               decoration: InputDecoration(
                 hintText: '请输入备注',
-                hintStyle: TextStyle(color: AppPalette.of(context).textHint, fontSize: 15.sp),
+                hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: AppPalette.of(context).textHint,
+                ),
                 border: InputBorder.none,
               ),
             ),
@@ -132,43 +140,44 @@ class _GroupRemarkPageState extends State<GroupRemarkPage> {
     );
   }
 
-  // 完成按钮
-  Widget _buildFinishBtn() {
-    return PrimaryButton(
-      text: '完成',
-      width: 120.w,
-      height: 44,
-      onPressed: _updateRemark,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Scaffold(
-      backgroundColor: palette.surface,
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: palette.overlay,
-        child: SafeArea(
-          child: Column(
-            children: [
-            PageHeader(
-              title: '',
-              showLeftBackIcon: true,
-              showBorder: false,
-              showRightIcon: false,
+    return UnsavedChangesPopScope(
+      isDirty: () => _hasUnsavedChanges,
+      child: Scaffold(
+        backgroundColor: palette.surface,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: palette.overlay,
+          child: SafeArea(
+            child: Column(
+              children: [
+                PageHeader(
+                  title: '群备注',
+                  showLeftBackIcon: true,
+                  onBack: () => confirmDiscardAndPop(
+                    context,
+                    isDirty: () => _hasUnsavedChanges,
+                  ),
+                  showRightIcon: true,
+                  showBorder: true,
+                  rightIconList: [
+                    HeaderSaveButton(
+                      busy: _isSaving,
+                      enabled: _hasUnsavedChanges,
+                      onPressed: _updateRemark,
+                    ),
+                  ],
+                ),
+                SizedBox(height: 16.h),
+                _buildNotice(),
+                SizedBox(height: 12.h),
+                _buildInput(),
+                Expanded(child: SizedBox()),
+              ],
             ),
-            SizedBox(height: 40.w),
-            _buildNotice(),
-            SizedBox(height: 10.w),
-            _buildInput(),
-            Expanded(child: SizedBox()),
-            SizedBox(height: 20.w),
-            _buildFinishBtn(),
-            SizedBox(height: 20.h),
-          ],
+          ),
         ),
-      ),
       ),
     );
   }

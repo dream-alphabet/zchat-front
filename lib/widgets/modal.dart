@@ -3,7 +3,6 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:zchat/model/contact.dart';
 import 'package:zchat/widgets/contact_avatar.dart';
-import 'package:zchat/widgets/ink_click.dart';
 import 'package:zchat/theme/app_theme.dart';
 
 // 个人卡片组件
@@ -35,9 +34,7 @@ class PersonCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   contact.contactName,
-                  style: TextStyle(
-                    fontSize: 16.sp,
-                    fontWeight: FontWeight.w600,
+                  style: Theme.of(context).textTheme.titleMedium!.copyWith(
                     color: palette.textPrimary,
                   ),
                   overflow: .ellipsis,
@@ -47,8 +44,7 @@ class PersonCard extends StatelessWidget {
           ),
           Text(
             type,
-            style: TextStyle(
-              fontSize: 13.sp,
+            style: Theme.of(context).textTheme.bodySmall!.copyWith(
               color: palette.textSecondary,
             ),
           ),
@@ -115,18 +111,16 @@ Future<bool?> showSendConfirmModal(
                   children: [
                     Text(
                       '发送给：',
-                      style: TextStyle(
-                        fontSize: 14.sp,
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
                         color: AppPalette.of(context).textSecondary,
                       ),
                     ),
                     ContactAvatar(contactId: receiver.contactId, size: 36),
                     Text(
                       receiver.contactName,
-                      style: TextStyle(
-                        fontSize: 15.sp,
-                        fontWeight: FontWeight.w500,
+                      style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                         color: AppPalette.of(context).textPrimary,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
                   ],
@@ -140,6 +134,10 @@ Future<bool?> showSendConfirmModal(
                     Semantics(
                       button: true,
                       label: '取消',
+                      excludeSemantics: true,
+                      onTap: () {
+                        Navigator.pop(context, false);
+                      },
                       child: Material(
                         color: AppPalette.of(context).inputBg,
                         borderRadius: BorderRadius.circular(AppRadius.pill.w),
@@ -150,14 +148,13 @@ Future<bool?> showSendConfirmModal(
                           },
                           child: Container(
                             width: 110.w,
-                            height: 44.h,
+                            height: 48.h,
                             alignment: Alignment.center,
                             child: Text(
                               '取消',
-                              style: TextStyle(
-                                fontSize: 15.sp,
-                                fontWeight: FontWeight.w500,
+                              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                                 color: AppPalette.of(context).textPrimary,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
                           ),
@@ -167,7 +164,7 @@ Future<bool?> showSendConfirmModal(
                     PrimaryButton(
                       text: '发送',
                       width: 110.w,
-                      height: 44,
+                      height: 48,
                       onPressed: () {
                         Navigator.pop(context, true);
                       },
@@ -188,6 +185,7 @@ void showMyBottomSheet(BuildContext context, List<SheetItem> items) {
   // 显示BottomSheet
   showModalBottomSheet(
     backgroundColor: AppPalette.of(context).surface,
+    showDragHandle: true,
     context: context,
     builder: (ctx) {
       return SafeArea(
@@ -227,39 +225,41 @@ void showImageSourceSheet(
 
 // 构建弹窗列表项
 Widget _buildSheetItem(BuildContext sheetContext, SheetItem item) {
-  return InkClick(
+  final palette = AppPalette.of(sheetContext);
+  return ListTile(
+    minTileHeight: 52.h,
+    title: Text(
+      item.text,
+      style: Theme.of(sheetContext).textTheme.titleSmall?.copyWith(
+            color: palette.textPrimary,
+            fontWeight: item.selected ? FontWeight.w600 : FontWeight.w400,
+          ),
+    ),
+    subtitle: item.subtitle == null
+        ? null
+        : Text(
+            item.subtitle!,
+            style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
+                  color: palette.textSecondary,
+                ),
+          ),
+    trailing: item.selected
+        ? Icon(Icons.check_rounded, size: 20.w, color: palette.link)
+        : null,
     onTap: () {
       // 先关闭弹层，避免异步操作或异常路径残留，也避免调用方手动 pop 误关页面
       Navigator.pop(sheetContext);
       item.onTap();
     },
-    backgroundColor: AppPalette.of(sheetContext).surface,
-    child: Container(
-      width: double.infinity,
-      height: 52.h,
-      alignment: .center,
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(
-            width: 0.5,
-            color: AppPalette.of(sheetContext).divider,
-          ),
-        ),
-      ),
-      child: Text(
-        item.text,
-        style: TextStyle(
-          color: AppPalette.of(sheetContext).textPrimary,
-          fontSize: 15.sp,
-        ),
-      ),
-    ),
   );
 }
 
 class SheetItem {
   final String text;
   final GestureTapCallback onTap;
+  // 单选项副标题与选中态（可见范围等需要解释的选择弹层）
+  final String? subtitle;
+  final bool selected;
 
-  SheetItem(this.text, this.onTap);
+  SheetItem(this.text, this.onTap, {this.subtitle, this.selected = false});
 }

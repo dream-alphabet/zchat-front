@@ -11,6 +11,8 @@ class RouteUtils {
       settings: settings,
       pageBuilder: (context, animation, secondaryAnimation) => builder(context),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        // 系统开启“移除动画”时直接切页，不做位移
+        if (MediaQuery.disableAnimationsOf(context)) return child;
         return SlideTransition(
           position: Tween<Offset>(begin: const Offset(0, 1), end: Offset.zero)
               .animate(
@@ -19,7 +21,7 @@ class RouteUtils {
           child: child,
         );
       },
-      transitionDuration: Duration(milliseconds: 400)
+      transitionDuration: const Duration(milliseconds: 300),
     );
   }
 
@@ -32,6 +34,7 @@ class RouteUtils {
       settings: settings,
       pageBuilder: (context, animation, secondaryAnimation) => builder(context),
       transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        if (MediaQuery.disableAnimationsOf(context)) return child;
         return SlideTransition(
           position: Tween<Offset>(
             begin: const Offset(-1, 0),
@@ -40,7 +43,7 @@ class RouteUtils {
           child: child,
         );
       },
-      transitionDuration: Duration(milliseconds: 400)
+      transitionDuration: const Duration(milliseconds: 300),
     );
   }
 }

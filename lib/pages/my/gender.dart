@@ -66,7 +66,9 @@ class _GenderPageState extends State<GenderPage> {
             children: [
               Text(
                 title,
-                style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+                style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                  color: palette.textPrimary,
+                ),
               ),
               Icon(
                 selected ? Icons.check_circle : Icons.circle_outlined,

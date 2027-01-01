@@ -100,8 +100,8 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
               },
               radius: 22.w,
               child: SizedBox(
-                width: 44.w,
-                height: 44.w,
+                width: 48.w,
+                height: 48.w,
                 child: Center(
                   child: Icon(
                     Icons.arrow_back_ios_new_rounded,
@@ -128,8 +128,8 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
                 },
                 radius: 22.w,
                 child: SizedBox(
-                  width: 44.w,
-                  height: 44.w,
+                  width: 48.w,
+                  height: 48.w,
                   child: Center(
                     child: Icon(
                       Icons.more_horiz_rounded,
@@ -161,9 +161,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
               _contactInfo?.contactName ?? '',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 20.sp,
-                fontWeight: FontWeight.w700,
+              style: Theme.of(context).textTheme.headlineSmall!.copyWith(
                 color: palette.textPrimary,
               ),
             ),
@@ -216,7 +214,9 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
           children: [
             Text(
               title,
-              style: TextStyle(fontSize: 15.sp, color: palette.textPrimary),
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                color: palette.textPrimary,
+              ),
             ),
             SizedBox(width: 12.w),
             Expanded(
@@ -225,8 +225,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
                 textAlign: TextAlign.right,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 14.sp,
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
                   color: palette.textHint,
                 ),
               ),
@@ -268,6 +267,8 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
     return Semantics(
       button: true,
       label: name,
+      excludeSemantics: true,
+      onTap: onTap,
       child: InkClick(
         onTap: onTap,
         backgroundColor: palette.surface,
@@ -282,10 +283,9 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
           ),
           child: Text(
             name,
-            style: TextStyle(
-              fontSize: 16.sp,
+            style: Theme.of(context).textTheme.bodyLarge!.copyWith(
+              color: palette.link,
               fontWeight: FontWeight.w500,
-              color: AppColors.primary,
             ),
           ),
         ),
@@ -335,8 +335,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
             ),
             Text(
               '朋友圈',
-              style: TextStyle(
-                fontSize: 15.sp,
+              style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                 color: AppPalette.of(context).textPrimary,
               ),
             ),
@@ -362,8 +361,7 @@ class _ContactInfoPageState extends State<ContactInfoPage> {
       color: palette.surface,
       child: Text(
         info,
-        style: TextStyle(
-          fontSize: 15.sp,
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
           color: palette.textSecondary,
         ),
       ),

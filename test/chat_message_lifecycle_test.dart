@@ -1,0 +1,303 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
+import 'package:zchat/api/request.dart';
+import 'package:zchat/common/constants.dart';
+import 'package:zchat/common/icon.dart';
+import 'package:zchat/model/chat.dart';
+import 'package:zchat/model/enums/chat.dart';
+import 'package:zchat/pages/chat/message.dart';
+import 'package:zchat/routes/index.dart';
+import 'package:zchat/stores/contact.dart';
+import 'package:zchat/stores/message.dart';
+import 'package:zchat/stores/session.dart';
+import 'package:zchat/stores/user.dart';
+import 'package:zchat/theme/app_theme.dart';
+
+class _StubAdapter implements HttpClientAdapter {
+  Future<ResponseBody> Function(RequestOptions options)? handler;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return handler!(options);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _FakeFilePicker extends FilePickerPlatform {
+  _FakeFilePicker(this.result);
+
+  final FilePickerResult? result;
+
+  @override
+  Future<FilePickerResult?> pickFiles({
+    String? dialogTitle,
+    String? initialDirectory,
+    FileType type = FileType.any,
+    List<String>? allowedExtensions,
+    Function(FilePickerStatus)? onFileLoading,
+    int compressionQuality = 0,
+    bool allowMultiple = false,
+    bool withData = false,
+    bool withReadStream = false,
+    bool lockParentWindow = false,
+    bool readSequential = false,
+    bool cancelUploadOnWindowBlur = true,
+    AndroidSAFOptions? androidSafOptions,
+  }) async {
+    return result;
+  }
+}
+
+ResponseBody _ok([Object? data]) {
+  return ResponseBody.fromString(
+    jsonEncode({'code': 200, 'msg': 'ok', 'data': data}),
+    200,
+    headers: {
+      Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+    },
+  );
+}
+
+Map<String, dynamic> _contactJson() => {
+      'contactId': 'c1',
+      'contactName': 'Tester',
+      'contactStatus': 1,
+      'contactType': 0,
+      'memberCount': null,
+      'groupStatus': null,
+      'sessionId': 's1',
+      'disturb': 0,
+      'permission': 0,
+      'canViewMoments': true,
+      'gender': null,
+      'personDesc': null,
+    };
+
+Map<String, dynamic> _messageJson() => {
+      'messageId': 1,
+      'sessionId': 's1',
+      'messageType': MessageTypeEnum.file.type,
+      'messageContent': FileTypeEnum.file.messageContent,
+      'sendUserId': 'u1',
+      'sendUserNickname': 'n1',
+      'sendTime': 1,
+      'contactId': 'c1',
+      'contactName': 'Tester',
+      'contactType': 0,
+      'fileId': 1,
+      'fileName': 'a.txt',
+      'fileType': FileTypeEnum.file.type,
+      'fileSize': 1,
+      'status': MessageStatusEnum.sent.status,
+      'data': null,
+    };
+
+void _mockPathProvider() {
+  const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+    pathChannel,
+    (call) async => Directory.systemTemp.createTempSync('zchat_test_').path,
+  );
+  const recordChannel = MethodChannel('com.llfbandit.record/messages');
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(recordChannel, (call) async => null);
+}
+
+Widget _app() => ScreenUtilInit(
+      designSize: const Size(360, 640),
+      builder: (context, _) => MaterialApp(
+        theme: buildLightTheme(),
+        scaffoldMessengerKey: globalScaffoldMessengerKey,
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => TextButton(
+              onPressed: () => Navigator.push(
+                ctx,
+                MaterialPageRoute(
+                  settings: RouteSettings(
+                    arguments: {
+                      'contactId': 'c1',
+                      'contactType': 0,
+                      'sessionId': 's1',
+                    },
+                  ),
+                  builder: (_) => const ChatMessagePage(),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('多文件上传中离开聊天页不抛异常且不继续发送', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final tmp = Directory.systemTemp.createTempSync('zchat_files_');
+    final fileA = File('${tmp.path}/a.txt')..writeAsStringSync('a');
+    final fileB = File('${tmp.path}/b.txt')..writeAsStringSync('b');
+    final originalPicker = FilePickerPlatform.instance;
+    FilePickerPlatform.instance = _FakeFilePicker(
+      FilePickerResult([
+        PlatformFile(path: fileA.path, name: 'a.txt', size: 1),
+        PlatformFile(path: fileB.path, name: 'b.txt', size: 1),
+      ]),
+    );
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    final sendResponse = Completer<ResponseBody>();
+    var sendCount = 0;
+    adapter.handler = (options) {
+      if (options.path == Api.sendMessage) {
+        sendCount++;
+        return sendResponse.future;
+      }
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgList) {
+        return Future.value(_ok({'pages': 0, 'total': 0, 'list': []}));
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      if (!sendResponse.isCompleted) sendResponse.complete(_ok(_messageJson()));
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      FilePickerPlatform.instance = originalPicker;
+      Get.reset();
+      try {
+        tmp.deleteSync(recursive: true);
+      } catch (_) {}
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    Get.put(MessageController());
+
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byIcon(MyIcon.messageAdd));
+    await tester.pump();
+    await tester.runAsync(() async {
+      await tester.tap(find.text('文件'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(sendCount, 1);
+
+    Navigator.of(tester.element(find.byType(ChatMessagePage))).pop();
+    await tester.pumpAndSettle();
+    expect(find.byType(ChatMessagePage), findsNothing);
+    sendResponse.complete(_ok(_messageJson()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(sendCount, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('失败草稿本地文件丢失后重试提示失效并保持失败态', (tester) async {
+    Get.testMode = true;
+    _mockPathProvider();
+    await tester.runAsync(() async {
+      await GetStorage.init();
+      await GetStorage().erase();
+    });
+    final failedKey =
+        '${chatDraftKey(sessionId: 's1', contactType: 0, contactId: 'c1')}_failed';
+    await tester.runAsync(() async {
+      await GetStorage().write(
+        failedKey,
+        jsonEncode([
+          {
+            'clientMsgId': 'missing-file-msg',
+            'messageType': MessageTypeEnum.file.type,
+            'messageContent': FileTypeEnum.file.messageContent,
+            'localFilePath': '${Directory.systemTemp.path}/zchat_not_exists.pdf',
+            'fileName': 'missing.pdf',
+            'fileType': FileTypeEnum.file.type,
+            'fileSize': 10,
+          },
+        ]),
+      );
+    });
+    final adapter = _StubAdapter();
+    final originalAdapter = request.dio.httpClientAdapter;
+    request.dio.httpClientAdapter = adapter;
+    var sendCount = 0;
+    adapter.handler = (options) {
+      if (options.path == Api.sendMessage) {
+        sendCount++;
+        return Future.value(_ok(_messageJson()));
+      }
+      if (options.path == Api.getContactInfo) {
+        return Future.value(_ok(_contactJson()));
+      }
+      if (options.path == Api.getMsgList) {
+        return Future.value(_ok({'pages': 0, 'total': 0, 'list': []}));
+      }
+      return Future.value(_ok());
+    };
+    tester.view.physicalSize = const Size(360, 640);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      request.dio.httpClientAdapter = originalAdapter;
+      Get.reset();
+    });
+    Get.put(UserController());
+    Get.put(UserContactController());
+    Get.put(ChatSessionStore());
+    Get.put(MessageController());
+
+    await tester.pumpWidget(_app());
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(find.text('missing.pdf'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('重试'));
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    expect(sendCount, 0);
+    expect(find.text('本地文件已失效，无法重试'), findsOneWidget);
+    expect(find.text('重试'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+}

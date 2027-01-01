@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/common/utils.dart';
 import 'package:zchat/stores/token.dart';
+import 'package:zchat/theme/app_theme.dart';
 
 // 视频预览组件
 class VideoPreview extends StatefulWidget {
@@ -99,19 +100,34 @@ class _VideoPreviewState extends State<VideoPreview> {
 
   // 播放/暂停按钮
   Widget _buildPlayBtn() {
-    return GestureDetector(
-      onTap: () {
+    final onTap = () {
         // 根据视频状态播放/暂停视频
         setState(() {
           _videoController.value.isPlaying
               ? _videoController.pause()
               : _videoController.play();
         });
-      },
-      child: Icon(
-        _videoController.value.isPlaying ? Icons.pause : Icons.play_arrow,
-        color: Colors.white,
-        size: 35.w,
+      };
+    final playing = _videoController.value.isPlaying;
+    return Semantics(
+      button: true,
+      label: playing ? '暂停' : '播放',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48.w,
+          height: 48.w,
+          child: Center(
+            child: Icon(
+              playing ? Icons.pause : Icons.play_arrow,
+              color: AppColors.onMedia,
+              size: 35.w,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -128,10 +144,10 @@ class _VideoPreviewState extends State<VideoPreview> {
               trackHeight: 2.w,
               thumbShape: RoundSliderThumbShape(enabledThumbRadius: 8.w),
               overlayShape: RoundSliderOverlayShape(overlayRadius: 12.w),
-              activeTrackColor: Colors.white,
-              inactiveTrackColor: Colors.white.withValues(alpha: 0.4),
-              thumbColor: Colors.white,
-              overlayColor: Colors.white.withValues(alpha: 0.2),
+              activeTrackColor: AppColors.onMedia,
+              inactiveTrackColor: AppColors.onMedia.withValues(alpha: 0.4),
+              thumbColor: AppColors.onMedia,
+              overlayColor: AppColors.onMedia.withValues(alpha: 0.2),
               padding: EdgeInsets.all(0),
             ),
             child: Slider(
@@ -178,7 +194,9 @@ class _VideoPreviewState extends State<VideoPreview> {
               left: 0,
               child: Text(
                 _progressText,
-                style: TextStyle(fontSize: 14.sp, color: Colors.white),
+                style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                  color: AppColors.onMedia,
+                ),
               ),
             ),
         ],
@@ -245,7 +263,7 @@ class _VideoPreviewState extends State<VideoPreview> {
           mainAxisAlignment: MainAxisAlignment.end,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            _buildFunctionItem(Icons.save_alt_sharp, _saveVideoToGallery),
+            _buildFunctionItem(Icons.save_alt_sharp, '保存视频', _saveVideoToGallery),
           ],
         ),
       ],
@@ -253,18 +271,35 @@ class _VideoPreviewState extends State<VideoPreview> {
   }
 
   // 构建功能列表项
-  Widget _buildFunctionItem(IconData icon, GestureTapCallback onTap) {
-    return GestureDetector(
+  Widget _buildFunctionItem(
+    IconData icon,
+    String label,
+    GestureTapCallback onTap,
+  ) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
       onTap: onTap,
-      child: Container(
-        width: 30.w,
-        height: 30.w,
-        decoration: BoxDecoration(
-          color: const Color.fromRGBO(53, 53, 53, 1),
-          borderRadius: .circular(15.w),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          width: 48.w,
+          height: 48.w,
+          child: Center(
+            child: Container(
+              width: 30.w,
+              height: 30.w,
+              decoration: BoxDecoration(
+                color: AppColors.mediaControlBgSolid,
+                borderRadius: .circular(15.w),
+              ),
+              alignment: .center,
+              child: Icon(icon, color: AppColors.onMedia, size: 18.w),
+            ),
+          ),
         ),
-        alignment: .center,
-        child: Icon(icon, color: Colors.white, size: 18.w),
       ),
     );
   }
@@ -274,37 +309,41 @@ class _VideoPreviewState extends State<VideoPreview> {
     return Scaffold(
       appBar: AppBar(
         toolbarHeight: 0,
-        backgroundColor: Colors.black,
-        foregroundColor: Colors.white,
+        backgroundColor: AppColors.mediaBlack,
+        foregroundColor: AppColors.onMedia,
         systemOverlayStyle: SystemUiOverlayStyle(
-          statusBarColor: Colors.black,
+          statusBarColor: AppColors.mediaBlack,
           // 顶部状态栏背景颜色
           statusBarBrightness: Brightness.dark,
           statusBarIconBrightness: Brightness.light,
-          systemNavigationBarColor: Colors.black,
+          systemNavigationBarColor: AppColors.mediaBlack,
           // 底部导航栏背景颜色
           systemNavigationBarIconBrightness: Brightness.light, // 底部导航栏图标颜色
         ),
       ),
-      backgroundColor: Colors.black,
+      backgroundColor: AppColors.mediaBlack,
       body: SafeArea(
         child: Stack(
           children: [
-            Hero(
-              tag: '${widget.videoUrl}-${widget.messageId}',
-              child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _showControl = !_showControl;
-                  });
-                },
-                child: Center(
-                  child: _videoController.value.isInitialized
-                      ? AspectRatio(
-                          aspectRatio: _videoController.value.aspectRatio,
-                          child: VideoPlayer(_videoController),
-                        )
-                      : SizedBox(),
+            Semantics(
+              button: true,
+              label: '视频画面，点击显示或隐藏播放控制',
+              child: Hero(
+                tag: '${widget.videoUrl}-${widget.messageId}',
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _showControl = !_showControl;
+                    });
+                  },
+                  child: Center(
+                    child: _videoController.value.isInitialized
+                        ? AspectRatio(
+                            aspectRatio: _videoController.value.aspectRatio,
+                            child: VideoPlayer(_videoController),
+                          )
+                        : SizedBox(),
+                  ),
                 ),
               ),
             ),
@@ -313,7 +352,10 @@ class _VideoPreviewState extends State<VideoPreview> {
               Center(
                 child: Text(
                   _progressText,
-                  style: TextStyle(fontSize: 18.sp, color: Colors.white),
+                  style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                    color: AppColors.onMedia,
+                    fontWeight: FontWeight.w400,
+                  ),
                 ),
               ),
             // 关闭按钮
@@ -321,22 +363,35 @@ class _VideoPreviewState extends State<VideoPreview> {
               Positioned(
                 top: 20.w,
                 left: 20.w,
-                child: GestureDetector(
-                  onTap: () {
-                    Navigator.pop(context);
-                  },
-                  child: Container(
-                    width: 40.w,
-                    height: 40.w,
-                    decoration: BoxDecoration(
-                      color: const Color.fromRGBO(53, 53, 53, 1),
-                      borderRadius: .circular(20.w),
-                    ),
-                    alignment: .center,
-                    child: Icon(
-                      Icons.close_outlined,
-                      color: Colors.white,
-                      size: 30.w,
+                child: Semantics(
+                  button: true,
+                  label: '关闭视频',
+                  excludeSemantics: true,
+                  onTap: () => Navigator.pop(context),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () {
+                      Navigator.pop(context);
+                    },
+                    child: SizedBox(
+                      width: 48.w,
+                      height: 48.w,
+                      child: Center(
+                        child: Container(
+                          width: 40.w,
+                          height: 40.w,
+                          decoration: BoxDecoration(
+                            color: AppColors.mediaControlBgSolid,
+                            borderRadius: .circular(20.w),
+                          ),
+                          alignment: .center,
+                          child: Icon(
+                            Icons.close_outlined,
+                            color: AppColors.onMedia,
+                            size: 30.w,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),

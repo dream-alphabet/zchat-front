@@ -6,6 +6,8 @@ import 'package:zchat/api/user.dart';
 import 'package:zchat/common/toast.dart';
 import 'package:zchat/model/user.dart';
 import 'package:zchat/stores/user.dart';
+import 'package:zchat/widgets/header_save_button.dart';
+import 'package:zchat/widgets/unsaved_changes_guard.dart';
 import 'package:zchat/widgets/page_header.dart';
 import 'package:zchat/theme/app_theme.dart';
 
@@ -32,10 +34,14 @@ class _PersonDescPageState extends State<PersonDescPage> {
 
   bool _isSaving = false;
 
+  bool get _hasUnsavedChanges =>
+      _descController.text.trim() !=
+      (_userController.userInfo.value?.personDesc ?? '');
+
   // 保存个性签名(空文本则清空签名)
   Future<void> _save() async {
-    if (_isSaving) return;
-    _isSaving = true;
+    if (_isSaving || !_hasUnsavedChanges) return;
+    setState(() => _isSaving = true);
     try {
       final desc = _descController.text.trim();
       final user = await updateUserInfoApi(UpdateUserInfoReq(personDesc: desc));
@@ -46,16 +52,18 @@ class _PersonDescPageState extends State<PersonDescPage> {
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      _isSaving = false;
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    return Scaffold(
-      backgroundColor: palette.sectionBg,
-      body: AnnotatedRegion<SystemUiOverlayStyle>(
+    return UnsavedChangesPopScope(
+      isDirty: () => _hasUnsavedChanges,
+      child: Scaffold(
+        backgroundColor: palette.sectionBg,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: palette.overlay,
         child: SafeArea(
           child: Column(
@@ -63,27 +71,17 @@ class _PersonDescPageState extends State<PersonDescPage> {
               PageHeader(
                 title: '个性签名',
                 showLeftBackIcon: true,
+                onBack: () => confirmDiscardAndPop(
+                  context,
+                  isDirty: () => _hasUnsavedChanges,
+                ),
                 showRightIcon: true,
                 showBorder: true,
                 rightIconList: [
-                  Semantics(
-                    button: true,
-                    label: '保存',
-                    child: TextButton(
-                      onPressed: _save,
-                      style: TextButton.styleFrom(
-                        minimumSize: Size(44.w, 44.h),
-                        padding: EdgeInsets.symmetric(horizontal: 10.w),
-                        foregroundColor: AppColors.primary,
-                      ),
-                      child: Text(
-                        '完成',
-                        style: TextStyle(
-                          fontSize: 15.sp,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+                  HeaderSaveButton(
+                    busy: _isSaving,
+                    enabled: _hasUnsavedChanges,
+                    onPressed: _save,
                   ),
                 ],
               ),
@@ -94,24 +92,24 @@ class _PersonDescPageState extends State<PersonDescPage> {
                 padding: EdgeInsets.symmetric(horizontal: 14.w, vertical: 10.h),
                 child: TextField(
                   controller: _descController,
+                  onChanged: (_) => setState(() {}),
                   maxLength: 200,
                   maxLines: 3,
-                  style: TextStyle(
+                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: palette.textPrimary,
-                    fontSize: 15.sp,
                   ),
                   decoration: InputDecoration(
                     border: InputBorder.none,
                     hintText: '请输入个性签名',
-                    hintStyle: TextStyle(
+                    hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
                       color: palette.textHint,
-                      fontSize: 15.sp,
                     ),
                   ),
                 ),
               ),
             ],
           ),
+        ),
         ),
       ),
     );

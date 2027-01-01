@@ -88,7 +88,7 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
     return RepaintBoundary(
       key: _qrcodeKey,
       child: Container(
-        color: Colors.white,
+        color: AppColors.qrBackground,
         padding: EdgeInsets.all(12.w),
         child: Qrcode(data: jsonEncode(data.toJson()), size: 250),
       ),
@@ -103,9 +103,7 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
         SizedBox(height: 10.w),
         Text(
           '群聊：${_group?.groupName}',
-          style: TextStyle(
-            fontSize: 18.sp,
-            fontWeight: FontWeight.w600,
+          style: Theme.of(context).textTheme.titleLarge!.copyWith(
             color: AppPalette.of(context).textPrimary,
           ),
         ),
@@ -137,6 +135,8 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
                 child: Semantics(
                   button: true,
                   label: '保存图片',
+                  excludeSemantics: true,
+                  onTap: _saveToGallery,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(AppRadius.md.r),
                     onTap: _saveToGallery,
@@ -147,10 +147,9 @@ class _GroupQrcodePageState extends State<GroupQrcodePage> {
                       ),
                       child: Text(
                         '保存图片',
-                        style: TextStyle(
-                          fontSize: 15.sp,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+                          color: palette.link,
                           fontWeight: FontWeight.w500,
-                          color: AppColors.primary,
                         ),
                       ),
                     ),

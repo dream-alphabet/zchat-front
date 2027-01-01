@@ -64,6 +64,8 @@ class _RegisterPageState extends State<RegisterPage> {
       setState(() {
         _captcha = res.captcha;
         _captchaKey = res.captchaKey;
+        _captchaController.clear();
+        _captchaError = null;
       });
     } catch (_) {
       // 保留当前验证码状态，用户可点击验证码图片重试
@@ -82,14 +84,24 @@ class _RegisterPageState extends State<RegisterPage> {
       filled: true,
       fillColor: palette.inputBg,
       labelText: label,
-      labelStyle: TextStyle(color: palette.textSecondary, fontSize: 15.sp),
-      floatingLabelStyle: TextStyle(color: AppColors.primary, fontSize: 13.sp),
+      labelStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+        color: palette.textSecondary,
+      ),
+      floatingLabelStyle: Theme.of(context).textTheme.bodySmall!.copyWith(
+        color: palette.link,
+      ),
       hintText: hint,
       helperText: helperText,
-      helperStyle: TextStyle(color: palette.textSecondary, fontSize: 12.sp),
-      hintStyle: TextStyle(color: palette.textHint, fontSize: 15.sp),
+      helperStyle: Theme.of(context).textTheme.labelMedium!.copyWith(
+        color: palette.textSecondary,
+      ),
+      hintStyle: Theme.of(context).textTheme.bodyMedium!.copyWith(
+        color: palette.textHint,
+      ),
       errorText: errorText,
-      errorStyle: TextStyle(color: AppColors.danger, fontSize: 12.sp),
+      errorStyle: Theme.of(context).textTheme.labelMedium!.copyWith(
+        color: palette.dangerText,
+      ),
       border: OutlineInputBorder(
         borderSide: BorderSide.none,
         borderRadius: BorderRadius.circular(AppRadius.lg.r),
@@ -108,8 +120,7 @@ class _RegisterPageState extends State<RegisterPage> {
             controller: _captchaController,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _resgiter(),
-            style: TextStyle(
-              fontSize: 15.sp,
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
               color: AppPalette.of(context).textPrimary,
             ),
             decoration: _inputDecoration(
@@ -124,6 +135,8 @@ class _RegisterPageState extends State<RegisterPage> {
         Semantics(
           label: '验证码图片，点击刷新',
           button: true,
+          excludeSemantics: true,
+          onTap: _getCaptcha,
           child: InkWell(
             onTap: _getCaptcha,
             child: Base64Image(
@@ -219,8 +232,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       TextField(
                         controller: _nicknameController,
                         textInputAction: TextInputAction.next,
-                        style: TextStyle(
-                          fontSize: 15.sp,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
                         ),
                         onChanged: (_) {
@@ -243,8 +255,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.email],
-                        style: TextStyle(
-                          fontSize: 15.sp,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
                         ),
                         onChanged: (_) {
@@ -266,8 +277,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         obscureText: true,
                         textInputAction: TextInputAction.next,
                         autofillHints: const [AutofillHints.newPassword],
-                        style: TextStyle(
-                          fontSize: 15.sp,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
                         ),
                         onChanged: (_) {
@@ -288,8 +298,7 @@ class _RegisterPageState extends State<RegisterPage> {
                         controller: _rePasswordController,
                         obscureText: true,
                         textInputAction: TextInputAction.next,
-                        style: TextStyle(
-                          fontSize: 15.sp,
+                        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                           color: palette.textPrimary,
                         ),
                         onChanged: (_) {

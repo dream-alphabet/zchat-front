@@ -70,11 +70,11 @@ class _VoiceCallPageState extends State<VoiceCallPage> with CallStateMixin<Voice
           decoration: BoxDecoration(
             shape: .circle,
             color: active
-                ? Colors.black.withValues(alpha: 0.4)
+                ? AppColors.mediaControlBg
                 : AppColors.danger,
           ),
           alignment: .center,
-          child: Icon(icon, color: Colors.white, size: 24.w),
+          child: Icon(icon, color: AppColors.onMedia, size: 24.w),
         ),
       ),
     );
@@ -92,12 +92,19 @@ class _VoiceCallPageState extends State<VoiceCallPage> with CallStateMixin<Voice
 
   // 构建同意接听按钮
   Widget _buildAgreeCallBtn() {
-    return GestureDetector(
-      onTap: isAgreeing ? null : acceptCall,
-      child: Container(
+    final onTap = isAgreeing ? null : acceptCall;
+    return Semantics(
+      button: true,
+      label: '接听',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
         width: 50.w,
         height: 50.w,
-        decoration: BoxDecoration(shape: .circle, color: Colors.green),
+        decoration: BoxDecoration(shape: .circle, color: AppColors.callAccept),
         alignment: .center,
         // 加载中显示旋转指示器，否则显示电话图标
         child: isAgreeing
@@ -106,24 +113,32 @@ class _VoiceCallPageState extends State<VoiceCallPage> with CallStateMixin<Voice
                 height: 24.w,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.5,
-                  color: Colors.white,
+                  color: AppColors.onMedia,
                 ),
               )
-            : Icon(Icons.call, color: Colors.white, size: 30.w),
+            : Icon(Icons.call, color: AppColors.onMedia, size: 30.w),
+      ),
       ),
     );
   }
 
   // 构建挂断按钮
   Widget _buildCallEndBtn() {
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      label: '挂断',
+      excludeSemantics: true,
       onTap: callEnd,
-      child: Container(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: callEnd,
+        child: Container(
         width: 50.w,
         height: 50.w,
-        decoration: BoxDecoration(shape: .circle, color: Colors.red),
+        decoration: BoxDecoration(shape: .circle, color: AppColors.callEnd),
         alignment: .center,
-        child: Icon(Icons.call_end_rounded, color: Colors.white, size: 30.w),
+        child: Icon(Icons.call_end_rounded, color: AppColors.onMedia, size: 30.w),
+      ),
       ),
     );
   }
@@ -158,19 +173,19 @@ class _VoiceCallPageState extends State<VoiceCallPage> with CallStateMixin<Voice
       child: Scaffold(
         appBar: AppBar(
           toolbarHeight: 0,
-          backgroundColor: Colors.black,
-          foregroundColor: Colors.white,
+          backgroundColor: AppColors.mediaBlack,
+          foregroundColor: AppColors.onMedia,
           systemOverlayStyle: SystemUiOverlayStyle(
-            statusBarColor: Colors.black,
+            statusBarColor: AppColors.mediaBlack,
             // 顶部状态栏背景颜色
             statusBarBrightness: Brightness.dark,
             statusBarIconBrightness: Brightness.light,
-            systemNavigationBarColor: Colors.black,
+            systemNavigationBarColor: AppColors.mediaBlack,
             // 底部导航栏背景颜色
             systemNavigationBarIconBrightness: Brightness.light, // 底部导航栏图标颜色
           ),
         ),
-        backgroundColor: Colors.black,
+        backgroundColor: AppColors.mediaBlack,
         body: SafeArea(
           child: Stack(
             children: [
@@ -186,11 +201,16 @@ class _VoiceCallPageState extends State<VoiceCallPage> with CallStateMixin<Voice
                     ContactAvatar(contactId: contactId, size: 60),
                     Text(
                       contactInfo?.contactName ?? '',
-                      style: TextStyle(color: Colors.white, fontSize: 18.sp),
+                      style: Theme.of(context).textTheme.titleLarge!.copyWith(
+                        color: AppColors.onMedia,
+                        fontWeight: FontWeight.w400,
+                      ),
                     ),
                     Text(
                       isAccept ? '通话中...' : '等待接听...',
-                      style: TextStyle(color: Colors.white54, fontSize: 14.sp),
+                      style: Theme.of(context).textTheme.bodySmall!.copyWith(
+                        color: AppColors.onMediaMuted,
+                      ),
                     ),
                   ],
                 ),

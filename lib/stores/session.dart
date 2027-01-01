@@ -9,6 +9,8 @@ class ChatSessionStore extends GetxController {
   final sessionList = (<ChatSessionRes>[]).obs;
   // 是否正在加载会话列表（首屏同步完成前不显示"请开始聊天吧"空态）
   final loading = true.obs;
+  // 最近一次加载是否失败（失败且列表为空时显示重试态，而不是"还没有聊天"）
+  final loadFailed = false.obs;
 
   // 更新contactName
   void updateContactName(
@@ -88,6 +90,7 @@ class ChatSessionStore extends GetxController {
   // 获取会话列表
   Future<void> getSessionList() async {
     loading.value = true;
+    loadFailed.value = false;
     try {
       sessionList.value = await getChatSessionListApi();
       if (Get.isRegistered<MessageController>()) {
@@ -95,6 +98,9 @@ class ChatSessionStore extends GetxController {
           sessionList.map((session) => session.sessionId),
         );
       }
+    } catch (_) {
+      loadFailed.value = true;
+      rethrow;
     } finally {
       loading.value = false;
     }

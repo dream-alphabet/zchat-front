@@ -36,50 +36,59 @@ class _MyPageState extends State<MyPage> {
   final _userController = Get.find<UserController>();
 
   // 修改头像
+  bool _isUploadingAvatar = false;
+
   Future<void> _updateAvatar(ImageSource source) async {
-    final XFile? image;
+    if (_isUploadingAvatar) return;
+    setState(() => _isUploadingAvatar = true);
     try {
-      image = await ImagePicker().pickImage(source: source);
-    } catch (_) {
-      ToastUtils.showGlobalToast(msg: '选择图片失败');
-      return;
-    }
-    if (image == null || !mounted) return;
-    final CroppedFile? croppedFile;
-    try {
-      croppedFile = await ImageCropper().cropImage(
-        sourcePath: image.path,
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: '裁剪头像',
-            toolbarColor: Colors.black,
-            toolbarWidgetColor: Colors.white,
-            initAspectRatio: CropAspectRatioPreset.original,
-            lockAspectRatio: true,
-          ),
-          IOSUiSettings(title: '裁剪头像'),
-        ],
-      );
-    } catch (_) {
-      ToastUtils.showGlobalToast(msg: '裁剪图片失败');
-      return;
-    }
-    if (croppedFile == null || !mounted) return;
-    final avatar = File(croppedFile.path);
-    try {
-      final fileSize = await avatar.length();
-      if (fileSize > GlobalConstants.avatarMaxSize) {
-        ToastUtils.showGlobalToast(
-          msg: '头像不能大于${GlobalConstants.avatarMaxMB}MB',
-        );
+      final XFile? image;
+      try {
+        image = await ImagePicker().pickImage(source: source);
+      } catch (_) {
+        ToastUtils.showGlobalToast(msg: '选择图片失败');
         return;
       }
-      final file = await MultipartFile.fromFile(avatar.path);
-      await updateUserAvatarApi(UpdateAvatarReq(avatar: file));
-      if (!mounted) return;
-      AvatarGlobal.refresh(_userController.userInfo.value?.userId ?? '-1');
-    } catch (_) {
-      // request.dart 已弹提示
+      if (image == null || !mounted) return;
+      final CroppedFile? croppedFile;
+      try {
+        croppedFile = await ImageCropper().cropImage(
+          sourcePath: image.path,
+          uiSettings: [
+            AndroidUiSettings(
+              toolbarTitle: '裁剪头像',
+              toolbarColor: AppColors.mediaBlack,
+              toolbarWidgetColor: AppColors.onMedia,
+              initAspectRatio: CropAspectRatioPreset.original,
+              lockAspectRatio: true,
+            ),
+            IOSUiSettings(title: '裁剪头像'),
+          ],
+        );
+      } catch (_) {
+        ToastUtils.showGlobalToast(msg: '裁剪图片失败');
+        return;
+      }
+      if (croppedFile == null || !mounted) return;
+      final avatar = File(croppedFile.path);
+      try {
+        final fileSize = await avatar.length();
+        if (fileSize > GlobalConstants.avatarMaxSize) {
+          ToastUtils.showGlobalToast(
+            msg: '头像不能大于${GlobalConstants.avatarMaxMB}MB',
+          );
+          return;
+        }
+        final file = await MultipartFile.fromFile(avatar.path);
+        await updateUserAvatarApi(UpdateAvatarReq(avatar: file));
+        if (!mounted) return;
+        AvatarGlobal.refresh(_userController.userInfo.value?.userId ?? '-1');
+        ToastUtils.showGlobalToast(msg: '头像已更新');
+      } catch (_) {
+        // request.dart 已弹提示
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingAvatar = false);
     }
   }
 
@@ -91,9 +100,12 @@ class _MyPageState extends State<MyPage> {
   // 切换添加类型(加我为朋友时需要验证)
   bool _isSavingJoinType = false;
 
+  bool get _joinTypeVerified =>
+      (_userController.userInfo.value?.joinType ?? 1) == 1;
+
   Future<void> _toggleJoinType(bool value) async {
     if (_isSavingJoinType) return;
-    _isSavingJoinType = true;
+    setState(() => _isSavingJoinType = true);
     try {
       final user = await updateUserInfoApi(
         UpdateUserInfoReq(joinType: value ? 1 : 0),
@@ -104,7 +116,7 @@ class _MyPageState extends State<MyPage> {
     } catch (_) {
       // request.dart 已弹提示
     } finally {
-      _isSavingJoinType = false;
+      if (mounted) setState(() => _isSavingJoinType = false);
     }
   }
 
@@ -164,48 +176,70 @@ class _MyPageState extends State<MyPage> {
     return Container(
       width: double.infinity,
       color: palette.surface,
-      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 20.h),
+      // 纵向留白略微收紧，保证离线横幅出现时首屏仍能完整看到“退出登录”
+      padding: EdgeInsets.symmetric(horizontal: 16.w, vertical: 10.h),
       child: Row(
         spacing: 14.w,
         children: [
           Semantics(
             button: true,
             label: '修改头像',
+            enabled: !_isUploadingAvatar,
+            excludeSemantics: true,
+            onTap: _isUploadingAvatar ? null : _showUpdateSheet,
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: _showUpdateSheet,
-              child: ContactAvatar(
-                contactId: _userController.userInfo.value?.userId ?? '-1',
-                size: 64,
+              onTap: _isUploadingAvatar ? null : _showUpdateSheet,
+              child: SizedBox(
+                width: 64.w,
+                height: 64.w,
+                child: Stack(
+                  children: [
+                    Positioned.fill(
+                      child: ContactAvatar(
+                        contactId:
+                            _userController.userInfo.value?.userId ?? '-1',
+                        size: 64,
+                      ),
+                    ),
+                    if (_isUploadingAvatar)
+                      const Positioned.fill(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: AppColors.shadowMedium,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.onMedia,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6.w,
+              spacing: 4.w,
               children: [
                 Text(
                   _userController.userInfo.value?.nickname ?? '',
-                  style: TextStyle(
-                    fontSize: 19.sp,
-                    fontWeight: FontWeight.w700,
+                  style: Theme.of(context).textTheme.headlineSmall!.copyWith(
                     color: palette.textPrimary,
                   ),
                 ),
                 Text(
                   _userController.userInfo.value?.email ?? '',
-                  style: TextStyle(
-                    fontSize: 13.sp,
-                    color: palette.textSecondary,
-                  ),
-                ),
-                Text(
-                  _personDescText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13.sp,
+                  style: Theme.of(context).textTheme.bodySmall!.copyWith(
                     color: palette.textSecondary,
                   ),
                 ),
@@ -221,8 +255,7 @@ class _MyPageState extends State<MyPage> {
   Widget _buildValueText(String text) {
     return Text(
       text,
-      style: TextStyle(
-        fontSize: 14.sp,
+      style: Theme.of(context).textTheme.bodySmall!.copyWith(
         color: AppPalette.of(context).textHint,
       ),
       maxLines: 1,
@@ -235,18 +268,24 @@ class _MyPageState extends State<MyPage> {
     Widget? leading,
     required String title,
     Widget? trailing,
+    String? semanticsValue,
     bool showBorder = false,
     VoidCallback? onTap,
   }) {
     final palette = AppPalette.of(context);
+    final label = semanticsValue == null || semanticsValue.isEmpty
+        ? title
+        : '$title，$semanticsValue';
     return Semantics(
       button: true,
-      label: title,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
       child: InkClick(
         backgroundColor: palette.surface,
         onTap: onTap,
         child: Container(
-          height: 52.h,
+          height: AppSizes.listRowMinHeight.h,
           padding: EdgeInsets.symmetric(horizontal: 16.w),
           decoration: BoxDecoration(
             border: showBorder
@@ -265,8 +304,7 @@ class _MyPageState extends State<MyPage> {
               Expanded(
                 child: Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 15.sp,
+                  style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                     color: palette.textPrimary,
                   ),
                 ),
@@ -297,18 +335,19 @@ class _MyPageState extends State<MyPage> {
     return Semantics(
       button: true,
       label: '退出登录',
+      excludeSemantics: true,
+      onTap: _logout,
       child: InkClick(
         backgroundColor: palette.surface,
         onTap: _logout,
         child: Container(
-          height: 52.h,
+          height: AppSizes.listRowMinHeight.h,
           alignment: Alignment.center,
           child: Text(
             '退出登录',
-            style: TextStyle(
-              fontSize: 15.sp,
+            style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+              color: AppPalette.of(context).dangerText,
               fontWeight: FontWeight.w500,
-              color: AppColors.danger,
             ),
           ),
         ),
@@ -336,34 +375,22 @@ class _MyPageState extends State<MyPage> {
                   children: [
                     // 顶部个人信息卡片
                     Obx(() => _buildUserCard()),
-                    SizedBox(height: 8.h),
+                    SizedBox(height: 4.h),
                     // 朋友圈、我的二维码
                     Container(
                       color: palette.surface,
                       child: Column(
                       children: [
                         _buildNavRow(
-                          leading: Image.asset(
-                            'lib/assets/images/moments.png',
-                            width: 20.w,
-                            height: 20.w,
+                          leading: Icon(
+                            Icons.photo_library_outlined,
+                            size: 20.w,
+                            color: AppColors.primary,
                           ),
                           title: '朋友圈',
                           showBorder: true,
-                          onTap: () {
-                            Navigator.pushNamed(
-                              context,
-                              RoutePath.momentsUser,
-                              arguments: {
-                                'userId':
-                                    _userController.userInfo.value?.userId ??
-                                    '',
-                                'nickname':
-                                    _userController.userInfo.value?.nickname ??
-                                    '',
-                              },
-                            );
-                          },
+                          onTap: () =>
+                              Navigator.pushNamed(context, RoutePath.moments),
                         ),
                         _buildNavRow(
                           leading: Icon(
@@ -378,7 +405,7 @@ class _MyPageState extends State<MyPage> {
                       ],
                       ),
                     ),
-                    SizedBox(height: 8.h),
+                    SizedBox(height: 6.h),
                     // 性别、个性签名、添加类型
                     Obx(
                       () => Container(
@@ -386,15 +413,27 @@ class _MyPageState extends State<MyPage> {
                         child: Column(
                         children: [
                           _buildNavRow(
+                            leading: Icon(
+                              Icons.person_outline_rounded,
+                              size: 20.w,
+                              color: AppColors.primary,
+                            ),
                             title: '性别',
                             trailing: _buildValueText(_genderText),
+                            semanticsValue: _genderText,
                             showBorder: true,
                             onTap: () =>
                                 Navigator.pushNamed(context, RoutePath.gender),
                           ),
                           _buildNavRow(
+                            leading: Icon(
+                              Icons.edit_outlined,
+                              size: 20.w,
+                              color: AppColors.primary,
+                            ),
                             title: '个性签名',
                             trailing: _buildValueText(_personDescText),
+                            semanticsValue: _personDescText,
                             showBorder: true,
                             onTap: () => Navigator.pushNamed(
                               context,
@@ -403,8 +442,9 @@ class _MyPageState extends State<MyPage> {
                           ),
                           InkClick(
                             backgroundColor: palette.surface,
+                            onTap: () => _toggleJoinType(!_joinTypeVerified),
                             child: Container(
-                              height: 52.h,
+                              height: AppSizes.listRowMinHeight.h,
                               padding: EdgeInsets.symmetric(horizontal: 16.w),
                               child: Row(
                                 mainAxisAlignment:
@@ -412,20 +452,15 @@ class _MyPageState extends State<MyPage> {
                                 children: [
                                   Text(
                                     '加我为朋友时需要验证',
-                                    style: TextStyle(
-                                      fontSize: 15.sp,
+                                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
                                       color: palette.textPrimary,
                                     ),
                                   ),
                                   WeChatSwitch(
-                                    value:
-                                        (_userController
-                                                .userInfo
-                                                .value
-                                                ?.joinType ??
-                                            1) ==
-                                        1,
+                                    value: _joinTypeVerified,
                                     onChanged: _toggleJoinType,
+                                    label: '加我为朋友时需要验证',
+                                    busy: _isSavingJoinType,
                                   ),
                                 ],
                               ),
@@ -434,8 +469,25 @@ class _MyPageState extends State<MyPage> {
                         ],
                       ),
                     ),
-                  ),
-                    SizedBox(height: 8.h),
+                    ),
+                    SizedBox(height: 6.h),
+                    // 帮助与反馈
+                    Container(
+                      color: palette.surface,
+                      child: _buildNavRow(
+                        leading: Icon(
+                          Icons.help_outline_rounded,
+                          size: 20.w,
+                          color: AppColors.primary,
+                        ),
+                        title: '帮助',
+                        onTap: () => Navigator.pushNamed(
+                          context,
+                          RoutePath.helpFeedback,
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 6.h),
                     // 退出登录
                     _buildLogoutBtn(),
                   ],
