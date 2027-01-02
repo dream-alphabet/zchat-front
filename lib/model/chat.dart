@@ -598,7 +598,8 @@ String safeDownloadFileName(String fileName) {
       .split(RegExp(r'[/\\]'))
       .where((s) => s.isNotEmpty)
       .toList();
-  return parts.isEmpty ? 'file' : parts.last;
+  final name = parts.isEmpty ? 'file' : parts.last;
+  return (name == '.' || name == '..') ? 'file' : name;
 }
 
 // 会话列表刷新后找出本地已不存在会话的未读 key，用于清理残留红点

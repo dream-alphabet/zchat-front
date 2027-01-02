@@ -6,7 +6,7 @@ class ContactInfoRes {
   int contactType;
   int? memberCount;
   int? groupStatus;
-  String sessionId;
+  String? sessionId;
   int? disturb;
   int? permission;
   bool? canViewMoments;

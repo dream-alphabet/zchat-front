@@ -71,6 +71,20 @@ void main() {
     expect(safeDownloadFileName('../../etc/passwd'), 'passwd');
     expect(safeDownloadFileName(r'C:\tmp\a.txt'), 'a.txt');
     expect(safeDownloadFileName('/'), 'file');
+    expect(safeDownloadFileName('.'), 'file');
+    expect(safeDownloadFileName('..'), 'file');
+    expect(safeDownloadFileName('a/..'), 'file');
+  });
+
+  test('非好友联系人资料缺少 sessionId 也能解析', () {
+    final info = ContactInfoRes.fromJson({
+      'contactId': 'U1',
+      'contactName': '陌生人',
+      'contactStatus': 0,
+      'contactType': 0,
+      'sessionId': null,
+    });
+    expect(info.sessionId, isNull);
   });
 
   test('会话列表刷新后清理不存在会话的未读', () {

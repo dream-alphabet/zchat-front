@@ -1215,8 +1215,11 @@ class _ChatMessagePageState extends State<ChatMessagePage> with RouteAware {
       }
       _contactInfo = contactInfo;
       // 群聊从联系人列表进入时可能还没加载会话列表，先用联系人接口返回的 sessionId 兜底
-      if (_sessionId.isEmpty && contactInfo.sessionId.isNotEmpty) {
-        _sessionId = contactInfo.sessionId;
+      final contactSessionId = contactInfo.sessionId;
+      if (_sessionId.isEmpty &&
+          contactSessionId != null &&
+          contactSessionId.isNotEmpty) {
+        _sessionId = contactSessionId;
         final atLatest = _isAtLatest;
         setActiveSession(_sessionId, atLatest: atLatest);
         if (!_isLocated) {
