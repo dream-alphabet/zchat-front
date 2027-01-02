@@ -24,6 +24,8 @@ class GlobalConstants {
   static const avatarUrl = '$fileUrl/avatar';
   // 消息文件访问地址
   static const msgFileUrl = '$fileUrl/messages';
+  // 群文件访问地址
+  static const groupFileUrl = '$fileUrl/group_files';
   // 朋友圈背景访问地址
   static const momentsBackgroundUrl = '$fileUrl/moments_background';
   // 默认用户头像
@@ -102,6 +104,17 @@ class Api {
   static const dissolveGroup = '/group/dissolve/';
   static const updateGroup = '/group/update/';
   static const updateContactSetting = '/contact/updateSetting';
+  static const getGroupFileList = '/group/file/list';
+  static const initGroupFileUpload = '/group/file/upload/init';
+  static const uploadGroupFileChunk = '/group/file/upload/chunk';
+  static const completeGroupFileUpload = '/group/file/upload/complete';
+  static const cancelGroupFileUpload = '/group/file/upload/cancel';
+  static const downloadGroupFile = '/group/file/download/';
+  static const renameGroupFile = '/group/file/rename/';
+  static const deleteGroupFile = '/group/file/delete/';
+  static const createGroupFolder = '/group/file/folder/create';
+  static const renameGroupFolder = '/group/file/folder/rename/';
+  static const deleteGroupFolder = '/group/file/folder/delete/';
   // 朋友圈
   static const moments = '/moments';
   static const publishMoments = '/moments/publish';
@@ -164,6 +177,8 @@ class RoutePath {
   static const friendAuthority = 'friendAuthority';
   // 群聊设置
   static const groupSetting = 'groupSetting';
+  // 群文件
+  static const groupFile = 'groupFile';
   // 添加到通讯录
   static const addContact = 'addContact';
   // 验证联系人申请

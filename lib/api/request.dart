@@ -119,8 +119,20 @@ class DioRequest {
   }
 
   // post请求
-  Future<dynamic> post(String url, {Map<String, dynamic>? data}) {
-    return _handleResponse(_dio.post(url, data: data));
+  Future<dynamic> post(
+    String url, {
+    Map<String, dynamic>? data,
+    Duration? timeout,
+  }) {
+    return _handleResponse(
+      _dio.post(
+        url,
+        data: data,
+        options: timeout == null
+            ? null
+            : Options(sendTimeout: timeout, receiveTimeout: timeout),
+      ),
+    );
   }
 
   // 文件上传请求（大文件/多图上传需要更长超时；纯文本消息可传更短超时）

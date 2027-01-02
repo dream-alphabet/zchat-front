@@ -430,6 +430,9 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
   // 我在群里的昵称
   Widget _buildGroupNickname() => _buildSettingRow('我在群里的昵称');
 
+  // 群文件
+  Widget _buildGroupFile() => _buildSettingRow('群文件');
+
   // 构建功能区域
   Widget _buildFunction() {
     // 功能项列表（页面组件 + 对应路由）
@@ -439,6 +442,7 @@ class _GroupSettingPageState extends State<GroupSettingPage> {
       (_buildGroupNotice(), RoutePath.groupNotice),
       (_buildRemark(), RoutePath.groupRemark),
       (_buildGroupNickname(), RoutePath.groupNickname),
+      (_buildGroupFile(), RoutePath.groupFile),
     ];
     return Container(
       width: double.infinity,

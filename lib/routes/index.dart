@@ -23,6 +23,7 @@ import 'package:zchat/pages/contact/group/group_notice.dart';
 import 'package:zchat/pages/contact/group/group_qrcode.dart';
 import 'package:zchat/pages/contact/group/group_remark.dart';
 import 'package:zchat/pages/contact/group_chat.dart';
+import 'package:zchat/pages/contact/group_file.dart';
 import 'package:zchat/pages/contact/group_setting.dart';
 import 'package:zchat/pages/contact/new_friend.dart';
 import 'package:zchat/pages/contact/search_contact.dart';
@@ -70,6 +71,7 @@ final Map<String, WidgetBuilder> routes = {
   RoutePath.verifyApply: (ctx) => VerifyApplyPage(),
   RoutePath.chatMessage: (ctx) => ChatMessagePage(),
   RoutePath.groupSetting: (ctx) => GroupSettingPage(),
+  RoutePath.groupFile: (ctx) => const GroupFilePage(),
   RoutePath.videoCall: (ctx) => VideoCallPage(),
   RoutePath.voiceCall: (ctx) => VoiceCallPage(),
   RoutePath.contactSelect: (ctx) => ContactSelectPage(),
